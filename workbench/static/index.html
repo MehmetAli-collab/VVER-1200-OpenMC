@@ -1,0 +1,4537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>VVER-1200 OpenMC Interactive Reactor Workbench</title>
+<script src="/plotly.min.js"></script>
+<style>
+  :root {
+    --bg-canvas: #f1f5f9;
+    --bg-surface: #ffffff;
+    --bg-subtle: #f8fafc;
+    --border-light: #cbd5e1;
+    --border-soft: #e2e8f0;
+    --text-primary: #0f172a;
+    --text-secondary: #334155;
+    --text-muted: #64748b;
+    --navy-dark: #0f172a;
+    --navy-mid: #1e293b;
+    --navy-accent: #1e3a8a;
+    --navy-hover: #1d4ed8;
+    --crimson: #b91c1c;
+    --crimson-soft: #fee2e2;
+    --emerald: #15803d;
+    --emerald-soft: #dcfce7;
+    --amber: #b45309;
+    --amber-soft: #fef3c7;
+    --teal: #0f766e;
+    --cyan-soft: #e0f2fe;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    font-family: var(--sans);
+    background: var(--bg-canvas);
+    color: var(--text-primary);
+    font-size: 13.5px;
+    line-height: 1.4;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ==================== TOP HEADER BAR ==================== */
+  header.topbar {
+    background: linear-gradient(90deg, #0f172a 0%, #172554 62%, #1e293b 100%);
+    color: #f8fafc;
+    border-bottom: 1px solid #334155;
+    padding: 8px 18px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
+    z-index: 40;
+  }
+
+  .brand {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: #ffffff;
+  }
+  .brand-sub {
+    font-size: 11px;
+    color: #94a3b8;
+    letter-spacing: 0.02em;
+  }
+
+  nav.tab-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  button.tab-btn {
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    background: rgba(255, 255, 255, 0.06);
+    color: #e2e8f0;
+    padding: 7px 13px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+  }
+  button.tab-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+  }
+  button.tab-btn.active {
+    background: #ffffff;
+    color: #0f172a;
+    border-color: #ffffff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  button.history-toggle-btn {
+    border: 1px solid rgba(148, 163, 184, 0.45);
+    background: rgba(255, 255, 255, 0.08);
+    color: #f1f5f9;
+    padding: 6px 11px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button.history-toggle-btn:hover {
+    background: rgba(255, 255, 255, 0.18);
+  }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    color: #e2e8f0;
+    font-variant-numeric: tabular-nums;
+  }
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #22c55e;
+    flex-shrink: 0;
+  }
+  .status-pill.running .status-dot {
+    background: #f59e0b;
+    animation: pulse-dot 1.1s infinite ease-in-out;
+  }
+  .status-pill.error .status-dot {
+    background: #ef4444;
+  }
+  @keyframes pulse-dot {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.35); opacity: 0.45; }
+  }
+
+  /* ==================== TAB WORKSPACE LAYOUT ==================== */
+  main.workbench-body {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    overflow: hidden;
+  }
+
+  section.tab-panel {
+    display: none;
+    height: 100%;
+    width: 100%;
+    grid-template-columns: 350px minmax(0, 1fr);
+    overflow: hidden;
+  }
+  section.tab-panel.active {
+    display: grid;
+  }
+
+  aside.sidebar {
+    background: var(--bg-surface);
+    border-right: 1px solid var(--border-light);
+    overflow-y: auto;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  div.workspace {
+    overflow-y: auto;
+    padding: 14px 16px 24px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+  }
+  div.workspace > * {
+    flex-shrink: 0;
+  }
+
+  /* ==================== SIDEBAR CONTROLS ==================== */
+  .ctrl-card {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    padding: 10px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .ctrl-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.045em;
+    color: var(--navy-accent);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 5px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+
+  .pill-count {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: none;
+    letter-spacing: 0;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: #dbeafe;
+    color: #1e40af;
+    font-family: var(--mono);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .pill-count.inserted {
+    background: var(--crimson-soft);
+    color: #991b1b;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .field-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+  .field-val {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+  .field-hint {
+    font-size: 11px;
+    color: var(--text-muted);
+    line-height: 1.3;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--navy-accent);
+    cursor: pointer;
+    margin: 2px 0;
+  }
+  input[type="range"].crimson-range {
+    accent-color: var(--crimson);
+  }
+
+  select, input[type="number"] {
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid var(--border-light);
+    border-radius: 5px;
+    background: #ffffff;
+    color: var(--text-primary);
+    font-size: 12.5px;
+    font-family: var(--sans);
+  }
+  select:focus, input[type="number"]:focus {
+    outline: 2px solid rgba(30, 58, 138, 0.25);
+    border-color: var(--navy-accent);
+  }
+
+  label.check-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  label.check-row input[type="checkbox"] {
+    margin-top: 2px;
+    accent-color: var(--navy-accent);
+    cursor: pointer;
+  }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .grid-3 {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 5px;
+  }
+
+  button.primary-run-btn {
+    width: 100%;
+    padding: 10px 14px;
+    border: 1px solid #172554;
+    border-radius: 7px;
+    background: linear-gradient(180deg, #1d4ed8 0%, #1e3a8a 100%);
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(30, 58, 138, 0.28);
+    transition: filter 0.14s, transform 0.08s;
+  }
+  button.primary-run-btn:hover:not(:disabled) {
+    filter: brightness(1.08);
+  }
+  button.primary-run-btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+  button.primary-run-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  button.mini-btn {
+    border: 1px solid var(--border-light);
+    background: #ffffff;
+    color: var(--text-secondary);
+    padding: 4px 6px;
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  button.mini-btn:hover {
+    background: #e2e8f0;
+    color: var(--text-primary);
+  }
+
+  .progress-box {
+    display: none;
+    background: #ffffff;
+    border: 1px solid var(--border-light);
+    border-radius: 6px;
+    padding: 8px 9px;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .progress-box.visible {
+    display: flex;
+  }
+  .progress-meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+  .progress-track {
+    width: 100%;
+    height: 7px;
+    background: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #1e3a8a, #2563eb);
+    transition: width 0.25s ease;
+  }
+  .progress-box.error .progress-fill {
+    background: var(--crimson);
+  }
+  .progress-box.done .progress-fill {
+    background: var(--emerald);
+  }
+  .progress-box.cancelled .progress-fill {
+    background: var(--text-muted);
+  }
+  button.cancel-run-btn {
+    display: none;
+    border: 1px solid #fca5a5;
+    background: #fef2f2;
+    color: #991b1b;
+    padding: 4px 10px;
+    border-radius: 5px;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    align-self: flex-end;
+    white-space: nowrap;
+  }
+  button.cancel-run-btn.visible {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  button.cancel-run-btn:hover:not(:disabled) {
+    background: #b91c1c;
+    border-color: #991b1b;
+    color: #ffffff;
+  }
+  button.cancel-run-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  button.header-cancel-btn {
+    display: none;
+    border: 1px solid #f87171;
+    background: rgba(185, 28, 28, 0.85);
+    color: #ffffff;
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  button.header-cancel-btn.visible {
+    display: inline-flex;
+    align-items: center;
+  }
+  button.header-cancel-btn:hover:not(:disabled) {
+    background: #dc2626;
+  }
+
+  .alert-banner {
+    display: none;
+    padding: 8px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    border: 1px solid;
+  }
+  .alert-banner.visible {
+    display: block;
+  }
+  .alert-banner.error {
+    background: #fef2f2;
+    border-color: #fca5a5;
+    color: #991b1b;
+  }
+  .alert-banner.warn {
+    background: #fffbeb;
+    border-color: #fcd34d;
+    color: #92400e;
+  }
+
+  /* ==================== INTERACTIVE SVG ROD & CORE CLUSTER SELECTORS ==================== */
+  .hex-svg-wrap {
+    background: #ffffff;
+    border: 1px solid var(--border-light);
+    border-radius: 6px;
+    padding: 4px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  svg#rod-selector-svg {
+    width: 100%;
+    max-width: 288px;
+    height: auto;
+    display: block;
+    user-select: none;
+  }
+  svg#core-cluster-svg {
+    width: 100%;
+    max-width: 296px;
+    height: auto;
+    display: block;
+    user-select: none;
+  }
+  .svg-gt-node {
+    cursor: pointer;
+  }
+  .svg-gt-node circle {
+    transition: fill 0.12s, stroke 0.12s, stroke-width 0.12s;
+  }
+  .svg-gt-node:hover circle {
+    stroke-width: 0.42;
+  }
+  .svg-assy-crdm {
+    cursor: pointer;
+  }
+  .svg-assy-crdm polygon {
+    transition: fill 0.1s, stroke 0.1s, stroke-width 0.1s;
+  }
+  .svg-assy-crdm:hover polygon {
+    stroke: #0f172a;
+    stroke-width: 2.4;
+    filter: brightness(0.93);
+  }
+  .svg-assy-periph {
+    cursor: default;
+  }
+  .svg-legend-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 10.8px;
+    color: var(--text-muted);
+    justify-content: center;
+  }
+  .svg-dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    vertical-align: -1px;
+    margin-right: 3px;
+  }
+
+  /* ==================== RUN MODE SEGMENTED TOGGLE & PRESET GRID ==================== */
+  .mode-toggle {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    background: #e2e8f0;
+    padding: 3px;
+    border-radius: 7px;
+  }
+  button.mode-opt {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    padding: 6px 6px;
+    border-radius: 5px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    font-size: 11.5px;
+    font-weight: 700;
+    line-height: 1.25;
+    transition: background 0.14s, color 0.14s, box-shadow 0.14s;
+  }
+  button.mode-opt:hover:not(.active) {
+    background: rgba(255, 255, 255, 0.55);
+    color: var(--text-primary);
+  }
+  button.mode-opt.active {
+    background: #ffffff;
+    color: var(--navy-accent);
+    border-color: #cbd5e1;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+  }
+  .mode-sub {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+  button.mode-opt.active .mode-sub {
+    color: #2563eb;
+  }
+
+  .preset-btn-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .preset-btn-grid button.mini-btn {
+    flex: 1 1 calc(33% - 5px);
+    white-space: nowrap;
+  }
+  button.mini-btn.active-preset {
+    background: var(--navy-accent);
+    color: #ffffff;
+    border-color: var(--navy-accent);
+  }
+  .slider-num-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 70px;
+    gap: 8px;
+    align-items: center;
+  }
+  .compact-select {
+    width: auto;
+    min-width: 145px;
+    padding: 4px 8px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  /* ==================== TIME-STEP SCRUBBER BAR ==================== */
+  .scrubber-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-light);
+    border-left: 4px solid var(--navy-accent);
+    border-radius: 9px;
+    padding: 10px 14px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .scrubber-card.visible {
+    display: flex;
+  }
+  .scrubber-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  button.scrubber-play-btn {
+    border: 1px solid var(--navy-accent);
+    background: var(--navy-accent);
+    color: #ffffff;
+    padding: 5px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    min-width: 82px;
+    flex-shrink: 0;
+    transition: background 0.12s;
+  }
+  button.scrubber-play-btn:hover {
+    background: var(--navy-hover);
+  }
+  button.scrubber-play-btn.playing {
+    background: var(--crimson);
+    border-color: var(--crimson);
+  }
+  .scrubber-slider-wrap {
+    flex: 1 1 200px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 160px;
+  }
+  .scrubber-summary {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--navy-dark);
+    background: #eef2ff;
+    border: 1px solid #c7d2fe;
+    padding: 4px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .step-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    align-items: center;
+  }
+  button.step-chip {
+    border: 1px solid var(--border-light);
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.12s, color 0.12s, border-color 0.12s;
+  }
+  button.step-chip:hover {
+    background: #e2e8f0;
+    color: var(--text-primary);
+  }
+  button.step-chip.active {
+    background: var(--navy-accent);
+    border-color: var(--navy-accent);
+    color: #ffffff;
+  }
+
+  /* ==================== SNAPSHOT INFO NOTE & DEPLETION SECTION ==================== */
+  .info-note-card {
+    background: #f8fafc;
+    border: 1px dashed var(--border-light);
+    border-radius: 8px;
+    padding: 11px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    flex-shrink: 0;
+  }
+  .core-depletion-section {
+    display: none;
+    flex-direction: column;
+    gap: 14px;
+    flex-shrink: 0;
+  }
+  .core-depletion-section.visible {
+    display: flex;
+  }
+
+  /* ==================== SAFETY LIMITS STRIP ==================== */
+  .safety-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 10px;
+  }
+
+  .safety-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-light);
+    border-left: 4px solid #94a3b8;
+    border-radius: 7px;
+    padding: 9px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+  .safety-card.status-OK { border-left-color: var(--emerald); }
+  .safety-card.status-WARNING { border-left-color: var(--amber); }
+  .safety-card.status-EXCEEDED { border-left-color: var(--crimson); }
+  .safety-card.status-INFO { border-left-color: var(--navy-accent); }
+
+  .safety-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+  }
+  .safety-name {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--text-muted);
+  }
+  .status-badge {
+    font-size: 10px;
+    font-weight: 800;
+    padding: 1.5px 6px;
+    border-radius: 4px;
+    letter-spacing: 0.04em;
+    flex-shrink: 0;
+  }
+  .status-badge.OK { background: var(--emerald-soft); color: #166534; }
+  .status-badge.WARNING { background: var(--amber-soft); color: #92400e; }
+  .status-badge.EXCEEDED { background: var(--crimson-soft); color: #991b1b; }
+  .status-badge.INFO { background: #dbeafe; color: #1e40af; }
+
+  .safety-val {
+    font-family: var(--mono);
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+  .safety-limit {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  /* ==================== PLOT CARDS & CRITICAL PLOTLY ISOLATION ==================== */
+  .panel-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-light);
+    border-radius: 9px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+
+  .card-header {
+    padding: 9px 14px;
+    background: var(--bg-subtle);
+    border-bottom: 1px solid var(--border-soft);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .card-header h2 {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+  .card-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  button.view-btn {
+    border: 1px solid var(--border-light);
+    background: #ffffff;
+    color: var(--text-secondary);
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 5px;
+    cursor: pointer;
+    transition: background 0.12s, color 0.12s, border-color 0.12s;
+  }
+  button.view-btn:hover { background: #eef2f7; }
+  button.view-btn.active { background: var(--navy-accent); color: #ffffff; border-color: var(--navy-accent); }
+  button.view-btn.cut-active { background: var(--crimson); color: #ffffff; border-color: var(--crimson); }
+
+  /* CRITICAL CSS RULE: Isolate .plotly-host so floating aside.hud-card is NEVER stretched */
+  .plot-viewport {
+    position: relative;
+    width: 100%;
+    background: #ffffff;
+  }
+  .plot-viewport.vp-3d {
+    height: 540px;
+  }
+  .plot-viewport.vp-2d {
+    height: 410px;
+  }
+  .plot-viewport.vp-burnup {
+    height: 370px;
+  }
+  .plotly-host {
+    width: 100%;
+    height: 100%;
+  }
+  .plotly-host > div {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Empty-state placeholder overlay inside plot viewport (never affects hud-card) */
+  .plot-placeholder {
+    position: absolute;
+    inset: 0;
+    z-index: 15;
+    background: rgba(248, 250, 252, 0.94);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 24px;
+    gap: 8px;
+  }
+  .plot-placeholder.hidden {
+    display: none;
+  }
+  .plot-placeholder h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--navy-mid);
+  }
+  .plot-placeholder p {
+    margin: 0;
+    max-width: 440px;
+    font-size: 12.5px;
+    color: var(--text-muted);
+  }
+
+  /* FLOATING HUD CARD (Explicit position, width, auto height, z-index) */
+  aside.hud-card {
+    position: absolute;
+    left: 14px;
+    bottom: 14px;
+    width: 280px;
+    height: auto;
+    z-index: 25;
+    padding: 11px 13px;
+    background: rgba(255, 255, 255, 0.95);
+    border: 1px solid #94a3b8;
+    border-radius: 8px;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.14);
+    backdrop-filter: blur(4px);
+    display: none;
+  }
+  aside.hud-card.visible {
+    display: block;
+  }
+  .hud-header {
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--navy-accent);
+    padding-bottom: 5px;
+    margin-bottom: 7px;
+    border-bottom: 1px solid var(--border-soft);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+  }
+  .hud-mode-tag {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: none;
+    letter-spacing: 0;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--crimson-soft);
+    color: #991b1b;
+    flex-shrink: 0;
+  }
+  .hud-mode-tag.full {
+    background: #dbeafe;
+    color: #1e40af;
+  }
+  .hud-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 8px;
+  }
+  .hud-table td {
+    padding: 2.5px 0;
+    font-size: 12px;
+  }
+  .hud-table td.k {
+    color: var(--text-secondary);
+    font-weight: 600;
+  }
+  .hud-table td.v {
+    text-align: right;
+    color: var(--text-primary);
+    font-weight: 700;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .hud-legend-title {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    padding-top: 6px;
+    margin-bottom: 5px;
+    border-top: 1px solid var(--border-soft);
+  }
+  .hud-legend-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 3.5px 0;
+    font-size: 11.5px;
+    color: var(--text-primary);
+    font-weight: 500;
+  }
+  .swatch {
+    width: 13px;
+    height: 13px;
+    border-radius: 3px;
+    border: 1px solid rgba(15, 23, 42, 0.35);
+    flex-shrink: 0;
+  }
+  .swatch-fuel { background: linear-gradient(90deg, #1b0c41, #a52c60, #ed6925, #fcffa4); }
+  .swatch-gd { background: #10b981; }
+  .swatch-cr-in { background: #1f242b; }
+  .swatch-cr-out { background: rgba(38, 198, 218, 0.55); }
+  .swatch-ct { background: #90caf9; }
+  .swatch-wire { background: transparent; border: 2px solid #505a69; }
+  .swatch-baffle { background: transparent; border: 2px solid #475569; }
+  .swatch-refl { background: transparent; border: 2px dashed #0284c7; }
+  .hud-note {
+    margin-top: 6px;
+    padding-top: 5px;
+    border-top: 1px dashed var(--border-light);
+    font-size: 10.5px;
+    color: var(--text-muted);
+    line-height: 1.3;
+  }
+
+  /* ==================== 2D ANALYSIS ROW ==================== */
+  .analysis-row {
+    display: grid;
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 14px;
+  }
+
+  /* ==================== NUCLIDE CHECKBOX TOOLBAR ==================== */
+  .nuclide-toolbar {
+    padding: 8px 14px;
+    background: #ffffff;
+    border-bottom: 1px solid var(--border-soft);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .nuclide-checks {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  .nuc-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .nuc-swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    display: inline-block;
+  }
+
+  /* ==================== HISTORY DRAWER ==================== */
+  .drawer-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.38);
+    z-index: 90;
+  }
+  .drawer-backdrop.open { display: block; }
+
+  aside.history-drawer {
+    position: fixed;
+    top: 0;
+    right: -440px;
+    width: 420px;
+    max-width: 94vw;
+    height: 100vh;
+    background: var(--bg-surface);
+    border-left: 1px solid var(--border-light);
+    box-shadow: -8px 0 28px rgba(15, 23, 42, 0.18);
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    transition: right 0.2s ease;
+  }
+  aside.history-drawer.open { right: 0; }
+
+  .drawer-head {
+    padding: 13px 16px;
+    background: var(--navy-dark);
+    color: #ffffff;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .drawer-head h2 { margin: 0; font-size: 14.5px; font-weight: 700; }
+  .drawer-close {
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    background: transparent;
+    color: #ffffff;
+    padding: 3px 9px;
+    border-radius: 5px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .drawer-filters {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border-soft);
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    background: var(--bg-subtle);
+  }
+  .drawer-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .hist-item {
+    border: 1px solid var(--border-light);
+    border-radius: 7px;
+    padding: 9px 11px;
+    background: #ffffff;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .hist-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+  }
+  .kind-tag {
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    padding: 2px 6px;
+    border-radius: 4px;
+    letter-spacing: 0.04em;
+  }
+  .kind-tag.assembly { background: #dbeafe; color: #1e40af; }
+  .kind-tag.depletion { background: #e0e7ff; color: #3730a3; }
+  .kind-tag.fullcore { background: #fef3c7; color: #92400e; }
+  .kind-tag.fullcore_depletion { background: #ccfbf1; color: #115e59; }
+
+  .hist-label { font-size: 12.5px; font-weight: 700; color: var(--text-primary); }
+  .hist-metrics {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--text-secondary);
+  }
+  .hist-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+
+  /* ==================== RESPONSIVE BREAKPOINTS ==================== */
+  @media (max-width: 1120px) {
+    .analysis-row { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 880px) {
+    body { overflow: auto; }
+    main.workbench-body { overflow: visible; }
+    section.tab-panel.active { display: flex; flex-direction: column; height: auto; overflow: visible; }
+    aside.sidebar { border-right: none; border-bottom: 1px solid var(--border-light); overflow: visible; }
+    div.workspace { overflow: visible; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <h1>VVER-1200 OpenMC Interactive Reactor Workbench</h1>
+    <div class="brand-sub">TVS-2M Hexagonal Lattice &middot; ENDF/B-VIII.0 Continuous-Energy Monte Carlo</div>
+  </div>
+  <nav class="tab-bar" role="tablist">
+    <button class="tab-btn active" id="tab-btn-assembly" onclick="switchTab('assembly')">1. Assembly Sandbox (~15&ndash;25s)</button>
+    <button class="tab-btn" id="tab-btn-fullcore" onclick="switchTab('fullcore')">2. Realistic 3D VVER-1200 Core (163 Assemblies)</button>
+  </nav>
+  <div class="header-right">
+    <button class="history-toggle-btn" id="btn-open-history" onclick="toggleHistoryDrawer(true)">History (0)</button>
+    <button class="header-cancel-btn" id="btn-cancel-global" onclick="cancelActiveJob()">Cancel Run</button>
+    <div class="status-pill" id="global-status-pill">
+      <span class="status-dot"></span>
+      <span id="global-status-text">Idle &middot; Ready</span>
+    </div>
+  </div>
+</header>
+
+<main class="workbench-body">
+
+  <!-- ====================================================================== -->
+  <!-- TAB 1: ASSEMBLY SANDBOX                                                -->
+  <!-- ====================================================================== -->
+  <section class="tab-panel active" id="panel-assembly">
+    <aside class="sidebar">
+      <!-- Presets & Run -->
+      <div class="ctrl-card">
+        <div class="ctrl-title">
+          <span>Scenario Preset &amp; Execution</span>
+          <span class="pill-count">312 Fuel + 18 GT</span>
+        </div>
+        <div class="field">
+          <label class="field-head" for="assy-preset"><span>One-Click VVER-1200 Presets</span></label>
+          <select id="assy-preset" onchange="applyPresetById(this.value)"></select>
+          <div class="field-hint" id="assy-preset-desc">Select a preset or customize any control rod, fuel, or coolant parameter below.</div>
+        </div>
+        <button class="primary-run-btn" id="btn-run-assembly" onclick="submitAssemblyRun()">Run OpenMC Simulation</button>
+        <div class="progress-box" id="prog-assembly">
+          <div class="progress-meta">
+            <span id="prog-assembly-stage">Running...</span>
+            <span id="prog-assembly-time">0.0s (0%)</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill" id="prog-assembly-bar"></div></div>
+          <button type="button" class="cancel-run-btn" id="btn-cancel-assembly" onclick="cancelActiveJob()">Cancel Simulation</button>
+        </div>
+        <div class="alert-banner error" id="err-assembly"></div>
+      </div>
+
+      <!-- Interactive Hexagonal Control Rod Map -->
+      <div class="ctrl-card">
+        <div class="ctrl-title">
+          <span>Control Rod Cluster Map</span>
+          <span class="pill-count" id="rod-count-badge">0 / 18 selected</span>
+        </div>
+        <div class="hex-svg-wrap">
+          <svg id="rod-selector-svg" viewBox="-14.6 -13.6 29.2 27.2" aria-label="Interactive VVER-1200 Control Rod Selector"></svg>
+        </div>
+        <div class="svg-legend-row">
+          <span><span class="svg-dot" style="background:#b91c1c;"></span>Inserted B<sub>4</sub>C</span>
+          <span><span class="svg-dot" style="background:#bae6fd;border:1px solid #0284c7;"></span>Withdrawn GT</span>
+          <span><span class="svg-dot" style="background:#10b981;"></span>Gd<sub>2</sub>O<sub>3</sub></span>
+          <span><span class="svg-dot" style="background:#93c5fd;"></span>Outer Zone</span>
+        </div>
+        <div class="grid-3">
+          <button class="mini-btn" onclick="setRodSelection([])">None (0)</button>
+          <button class="mini-btn" onclick="setRodSelection([0,1,2,3,4,5])">1/3 Inner (6)</button>
+          <button class="mini-btn" onclick="setRodSelection([6,7,8,9,10,11])">1/3 Outer (6)</button>
+          <button class="mini-btn" onclick="setRodSelection([0,1,2,3,4,5,6,7,8,9,10,11])">2/3 (12)</button>
+          <button class="mini-btn" onclick="setRodSelection([0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17])">All (18)</button>
+          <button class="mini-btn" onclick="setRodSelection([0,1,2,6,7,12,13])">7 Asym</button>
+        </div>
+        <div class="field">
+          <div class="field-head">
+            <span>Rod Insertion Depth</span>
+            <span class="field-val" id="val-assy-ins">0% (z<sub>tip</sub> = +186.5 cm)</span>
+          </div>
+          <input type="range" class="crimson-range" id="assy-insertion" min="0" max="100" step="1" value="0" oninput="updateAssemblyControlLabels()" />
+          <div class="field-hint" id="rod-ins-hint">0% = fully withdrawn (ARO); 100% = fully inserted to z = &minus;186.5 cm.</div>
+        </div>
+      </div>
+
+      <!-- Fuel Assembly Design -->
+      <div class="ctrl-card">
+        <div class="ctrl-title"><span>Fuel Design &amp; Burnable Poison</span></div>
+        <div class="field">
+          <div class="field-head"><span>Inner Enrichment (wt% U-235)</span><span class="field-val" id="val-assy-enr-in">4.4%</span></div>
+          <input type="range" id="assy-enr-in" min="1.5" max="5.0" step="0.1" value="4.4" oninput="updateAssemblyControlLabels(); renderRodSelectorSVG();" />
+        </div>
+        <div class="field">
+          <div class="field-head"><span>Outer Enrichment (wt% U-235)</span><span class="field-val" id="val-assy-enr-out">4.4%</span></div>
+          <input type="range" id="assy-enr-out" min="1.5" max="5.0" step="0.1" value="4.4" oninput="updateAssemblyControlLabels(); renderRodSelectorSVG();" />
+        </div>
+        <div class="field">
+          <label class="field-head" for="assy-outer-mode"><span>Outer Profiling Zone</span></label>
+          <select id="assy-outer-mode" onchange="renderRodSelectorSVG()">
+            <option value="ring10" selected>Ring 10 (60 peripheral pins)</option>
+            <option value="ring9_10">Rings 9&ndash;10 (114 outer pins)</option>
+            <option value="none">None (Uniform enrichment)</option>
+          </select>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <div class="field-head"><span>Gd<sub>2</sub>O<sub>3</sub> Rods</span><span class="field-val" id="val-assy-ngd">0</span></div>
+            <input type="range" id="assy-ngd" min="0" max="18" step="1" value="0" oninput="updateAssemblyControlLabels(); renderRodSelectorSVG();" />
+          </div>
+          <div class="field">
+            <div class="field-head"><span>Gd<sub>2</sub>O<sub>3</sub> wt%</span><span class="field-val" id="val-assy-gdwt">5.0%</span></div>
+            <input type="range" id="assy-gdwt" min="0.0" max="10.0" step="0.5" value="5.0" oninput="updateAssemblyControlLabels()" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Operating Conditions -->
+      <div class="ctrl-card">
+        <div class="ctrl-title"><span>Operating Conditions &amp; Precision</span></div>
+        <div class="field">
+          <div class="field-head"><span>Soluble Boron (ppm)</span><span class="field-val" id="val-assy-boron">600 ppm</span></div>
+          <input type="range" id="assy-boron" min="0" max="2500" step="25" value="600" oninput="updateAssemblyControlLabels()" />
+        </div>
+        <div class="field">
+          <div class="field-head"><span>Fuel Temperature (K)</span><span class="field-val" id="val-assy-tfuel">900 K</span></div>
+          <input type="range" id="assy-tfuel" min="600" max="1500" step="25" value="900" oninput="updateAssemblyControlLabels()" />
+        </div>
+        <div class="field">
+          <div class="field-head"><span>Moderator Void (%)</span><span class="field-val" id="val-assy-void">0%</span></div>
+          <input type="range" id="assy-void" min="0" max="60" step="5" value="0" oninput="updateAssemblyControlLabels()" />
+        </div>
+        <label class="check-row">
+          <input type="checkbox" id="assy-ax-dens" />
+          <span>Enable 8-Zone Axial Water Density Profile (0.73 &rarr; 0.65 g/cm&sup3;, 570 &rarr; 602 K)</span>
+        </label>
+        <div class="field">
+          <label class="field-head" for="assy-quality"><span>Monte Carlo Quality</span></label>
+          <select id="assy-quality">
+            <option value="fast" selected>Fast (~15&ndash;25s &middot; 10,000 n &times; 80 batches)</option>
+            <option value="high">High (~55&ndash;75s &middot; 25,000 n &times; 150 batches)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Reference Baseline Comparison -->
+      <div class="ctrl-card">
+        <div class="ctrl-title"><span>Reactivity Baseline (&Delta;&rho; pcm)</span></div>
+        <div class="field">
+          <label class="field-head" for="assy-baseline"><span>Compare Against Saved Assembly Run</span></label>
+          <select id="assy-baseline" onchange="onBaselineSelectionChanged()">
+            <option value="">None (No reactivity reference)</option>
+          </select>
+          <div class="field-hint">Select a previous run (e.g., Nominal ARO) to compute exact control rod / poison worth &Delta;&rho; in pcm.</div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="workspace" id="ws-assembly">
+      <!-- Safety Limits Strip -->
+      <div class="safety-strip" id="assy-safety-strip">
+        <div class="safety-card status-INFO">
+          <div class="safety-top"><span class="safety-name">Status</span><span class="status-badge INFO">READY</span></div>
+          <div class="safety-val">Awaiting Run</div>
+          <div class="safety-limit">Choose a preset or custom rods and click Run OpenMC Simulation</div>
+        </div>
+      </div>
+
+      <!-- 3D Assembly Viewport -->
+      <div class="panel-card">
+        <div class="card-header">
+          <h2 id="assy-3d-title">3D VVER-1200 Fuel Assembly &mdash; Pin Power &amp; Control Rods</h2>
+          <div class="card-tools">
+            <button class="view-btn" id="btn-assy-full" onclick="setAssemblyCutaway(false)">Full (312 Rods)</button>
+            <button class="view-btn cut-active" id="btn-assy-cut" onclick="setAssemblyCutaway(true)">Cutaway (y &ge; 0)</button>
+            <button class="view-btn" onclick="resetCamera('assy-3d-plot', {x: 1.48, y: -1.85, z: 0.85})">Reset Camera</button>
+          </div>
+        </div>
+        <div class="plot-viewport vp-3d">
+          <div class="plotly-host"><div id="assy-3d-plot"></div></div>
+          <div class="plot-placeholder" id="assy-3d-empty">
+            <h3>3D Hexagonal Fuel Assembly Viewer</h3>
+            <p>Configure control rod positions on the left SVG hex map, select enrichment profiling or Gd<sub>2</sub>O<sub>3</sub> burnable poison rods, and run OpenMC to inspect the rotatable 3D power distribution.</p>
+          </div>
+          <aside class="hud-card" id="assy-hud">
+            <div class="hud-header">
+              <span id="assy-hud-title">ASSEMBLY METRICS</span>
+              <span class="hud-mode-tag" id="assy-hud-mode">Cutaway (y &ge; 0)</span>
+            </div>
+            <table class="hud-table">
+              <tr><td class="k">k<sub>eff</sub></td><td class="v" id="assy-hud-keff">&mdash;</td></tr>
+              <tr><td class="k">&Delta;&rho; vs Baseline</td><td class="v" id="assy-hud-drho">&mdash;</td></tr>
+              <tr><td class="k">Radial Peaking (F<sub>pin</sub>)</td><td class="v" id="assy-hud-fpin">&mdash;</td></tr>
+              <tr><td class="k">3D Peaking (F<sub>Q</sub>)</td><td class="v" id="assy-hud-fq">&mdash;</td></tr>
+              <tr><td class="k">Peak LHGR (q&prime;<sub>max</sub>)</td><td class="v" id="assy-hud-lhgr">&mdash;</td></tr>
+              <tr><td class="k">Axial Offset (AO)</td><td class="v" id="assy-hud-ao">&mdash;</td></tr>
+            </table>
+            <div class="hud-legend-title">Assembly Legend</div>
+            <div class="hud-legend-item"><span class="swatch swatch-fuel"></span><span id="assy-leg-fuel">312 UO<sub>2</sub> Fuel Rods (P/P<sub>avg</sub>)</span></div>
+            <div class="hud-legend-item" id="assy-leg-gd-row" style="display:none;"><span class="swatch swatch-gd"></span><span id="assy-leg-gd">Gd<sub>2</sub>O<sub>3</sub> Poison Rods (Top Collar)</span></div>
+            <div class="hud-legend-item"><span class="swatch swatch-cr-in"></span><span id="assy-leg-cr-in">Inserted B<sub>4</sub>C Control Rods</span></div>
+            <div class="hud-legend-item"><span class="swatch swatch-cr-out"></span><span id="assy-leg-cr-out">Withdrawn / Water Guide Tubes</span></div>
+            <div class="hud-legend-item"><span class="swatch swatch-ct"></span><span>Central Instrumentation Tube</span></div>
+            <div class="hud-legend-item"><span class="swatch swatch-wire"></span><span>Hex Boundary (23.6 cm &times; 373 cm)</span></div>
+            <div class="hud-note">z-axis visually compressed; hover any fuel rod for (x, y, z) and local P/P<sub>avg</sub>.</div>
+          </aside>
+        </div>
+      </div>
+
+      <!-- 2D Analysis Row -->
+      <div class="analysis-row">
+        <div class="panel-card">
+          <div class="card-header">
+            <h2 id="assy-2d-title">2D Hexagonal Pin-by-Pin Power Map (P<sub>i</sub> / P<sub>avg</sub>)</h2>
+          </div>
+          <div class="plot-viewport vp-2d">
+            <div class="plotly-host"><div id="assy-2d-plot"></div></div>
+            <div class="plot-placeholder" id="assy-2d-empty">
+              <h3>2D Radial Pin Power Map</h3>
+              <p>Displays relative fission power for all 312 pins, Gd<sub>2</sub>O<sub>3</sub> markers, and inserted vs. withdrawn guide tube states.</p>
+            </div>
+          </div>
+        </div>
+        <div class="panel-card">
+          <div class="card-header">
+            <h2 id="assy-ax-title">1D Axial Power Profile P(z) / P<sub>avg</sub> (&plusmn;1&sigma;)</h2>
+          </div>
+          <div class="plot-viewport vp-2d">
+            <div class="plotly-host"><div id="assy-ax-plot"></div></div>
+            <div class="plot-placeholder" id="assy-ax-empty">
+              <h3>Axial Power Distribution</h3>
+              <p>Shows normalized axial power across 16 z-slices with statistical uncertainty band and control rod tip elevation z<sub>tip</sub>.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ====================================================================== -->
+  <!-- TAB 2: REALISTIC 3D VVER-1200 CORE (163 ASSEMBLIES)                    -->
+  <!-- ====================================================================== -->
+  <section class="tab-panel" id="panel-fullcore">
+    <aside class="sidebar">
+      <!-- Run Mode & Execution -->
+      <div class="ctrl-card">
+        <div class="ctrl-title">
+          <span>Core Simulation Mode</span>
+          <span class="pill-count">163 Assemblies</span>
+        </div>
+        <div class="mode-toggle" role="radiogroup" aria-label="Full-Core Simulation Mode">
+          <button type="button" class="mode-opt active" id="mode-btn-snapshot" role="radio" aria-checked="true" onclick="setCoreRunMode('snapshot')">
+            <span>Static 3D Snapshot</span>
+            <span class="mode-sub">(~20s)</span>
+          </button>
+          <button type="button" class="mode-opt" id="mode-btn-depletion" role="radio" aria-checked="false" onclick="setCoreRunMode('depletion')">
+            <span>3D Time Evolution</span>
+            <span class="mode-sub">(~2 min)</span>
+          </button>
+        </div>
+        <div class="alert-banner warn" id="core-chain-warn">
+          Depletion chain XML not detected on server. Check <code>chain_casl_pwr.xml</code> / <code>chain_endfb80_pwr.xml</code> before running 3D Time Evolution.
+        </div>
+        <button class="primary-run-btn" id="btn-run-fullcore" onclick="submitFullCoreRun()">Run Full-Core 3D Snapshot</button>
+        <div class="progress-box" id="prog-fullcore">
+          <div class="progress-meta">
+            <span id="prog-fullcore-stage">Running...</span>
+            <span id="prog-fullcore-time">0.0s (0%)</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill" id="prog-fullcore-bar"></div></div>
+          <button type="button" class="cancel-run-btn" id="btn-cancel-fullcore" onclick="cancelActiveJob()">Cancel Simulation</button>
+        </div>
+        <div class="alert-banner error" id="err-fullcore"></div>
+      </div>
+
+      <!-- Depletion Schedule Card (visible in 3D Time Evolution mode) -->
+      <div class="ctrl-card" id="core-depletion-card" style="display:none;">
+        <div class="ctrl-title">
+          <span>Depletion Schedule</span>
+          <span class="pill-count">openmc.deplete</span>
+        </div>
+        <div class="field">
+          <div class="field-head">
+            <span>Cycle Length (EFPD days)</span>
+            <span class="field-val" id="val-core-cycle-days">360 d</span>
+          </div>
+          <div class="slider-num-row">
+            <input type="range" id="core-cycle-days" min="30" max="900" step="15" value="360" oninput="syncCoreCycleDays('slider')" />
+            <input type="number" id="core-cycle-days-num" min="30" max="900" step="10" value="360" oninput="syncCoreCycleDays('num')" />
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-head">
+            <span>Time Steps</span>
+            <span class="field-val" id="val-core-n-steps">6 steps</span>
+          </div>
+          <input type="range" id="core-n-steps" min="3" max="10" step="1" value="6" oninput="updateCoreLabels()" />
+          <div class="field-hint">Step 1 is always Day 3 for Xe-135 equilibrium.</div>
+        </div>
+        <div class="field">
+          <div class="field-head">
+            <span>Core Thermal Power (MW<sub>th</sub>)</span>
+            <span class="field-val" id="val-core-power-mw">3200 MW<sub>th</sub></span>
+          </div>
+          <input type="number" id="core-power-mw" min="500" max="4500" step="50" value="3200" oninput="updateCoreLabels()" />
+          <div class="field-hint">Nominal VVER-1200 rated thermal output: 3200 MW<sub>th</sub>.</div>
+        </div>
+      </div>
+
+      <!-- Interactive Clickable 163-Assembly SVG Core Cluster Map -->
+      <div class="ctrl-card">
+        <div class="ctrl-title">
+          <span>Control Clusters (121 CRDM)</span>
+          <span class="pill-count" id="core-cluster-badge">0 / 121 clusters</span>
+        </div>
+        <div class="hex-svg-wrap">
+          <svg id="core-cluster-svg" viewBox="-190 -190 380 380" aria-label="Interactive 163-Assembly VVER-1200 Core Control Cluster Selector"></svg>
+        </div>
+        <div class="svg-legend-row">
+          <span><span class="svg-dot" style="background:#b91c1c;"></span>B<sub>4</sub>C Cluster</span>
+          <span><span class="svg-dot" style="background:#e0f2fe;border:1px solid #64748b;"></span>Zone 1</span>
+          <span><span class="svg-dot" style="background:#93c5fd;border:1px solid #1d4ed8;"></span>Zone 2</span>
+          <span><span class="svg-dot" style="background:#ccfbf1;border:1px dashed #0f766e;"></span>Zone 3 (No CRDM)</span>
+        </div>
+        <div class="preset-btn-grid">
+          <button type="button" class="mini-btn active-preset" id="cpreset-ARO" onclick="applyClusterPreset('ARO')">ARO (0)</button>
+          <button type="button" class="mini-btn" id="cpreset-BANK10" onclick="applyClusterPreset('BANK10')">Bank 10 (12)</button>
+          <button type="button" class="mini-btn" id="cpreset-HALF_BANKS" onclick="applyClusterPreset('HALF_BANKS')">Half (61)</button>
+          <button type="button" class="mini-btn" id="cpreset-SCRAM_ALL" onclick="applyClusterPreset('SCRAM_ALL')">All 121 (SCRAM)</button>
+          <button type="button" class="mini-btn" id="cpreset-SCRAM_STUCK_ROD" onclick="applyClusterPreset('SCRAM_STUCK_ROD')">SCRAM &minus;1 Stuck</button>
+        </div>
+        <div class="field">
+          <div class="field-head">
+            <span>Cluster Insertion Depth</span>
+            <span class="field-val" id="val-core-ins">0% (z<sub>tip</sub> = +186.5 cm)</span>
+          </div>
+          <input type="range" class="crimson-range" id="core-insertion" min="0" max="100" step="1" value="0" oninput="updateCoreLabels()" />
+          <div class="field-hint" id="core-ins-hint">0% = withdrawn (+186.5 cm); 100% = full core insertion (&minus;186.5 cm).</div>
+        </div>
+      </div>
+
+      <!-- 3-Zone Enrichment & Gadolinia -->
+      <div class="ctrl-card">
+        <div class="ctrl-title"><span>3-Zone Core Fuel &amp; Gadolinia</span></div>
+        <div class="field">
+          <div class="field-head"><span>Zone 1 &mdash; Inner Checker (wt%)</span><span class="field-val" id="val-core-z1">1.6%</span></div>
+          <input type="range" id="core-z1" min="1.0" max="5.0" step="0.1" value="1.6" oninput="updateCoreLabels()" />
+        </div>
+        <div class="field">
+          <div class="field-head"><span>Zone 2 &mdash; Middle Ring (wt%)</span><span class="field-val" id="val-core-z2">2.4%</span></div>
+          <input type="range" id="core-z2" min="1.0" max="5.0" step="0.1" value="2.4" oninput="updateCoreLabels()" />
+        </div>
+        <div class="field">
+          <div class="field-head"><span>Zone 3 &mdash; Outer Ring (wt%)</span><span class="field-val" id="val-core-z3">3.6%</span></div>
+          <input type="range" id="core-z3" min="1.0" max="5.0" step="0.1" value="3.6" oninput="updateCoreLabels()" />
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <div class="field-head"><span>Outer Gd<sub>2</sub>O<sub>3</sub> Rods</span><span class="field-val" id="val-core-ngd">6</span></div>
+            <input type="range" id="core-ngd" min="0" max="18" step="1" value="6" oninput="updateCoreLabels(); renderCoreClusterSVG();" />
+          </div>
+          <div class="field">
+            <div class="field-head"><span>Gd<sub>2</sub>O<sub>3</sub> wt%</span><span class="field-val" id="val-core-gdwt">5.0%</span></div>
+            <input type="range" id="core-gdwt" min="0.0" max="10.0" step="0.5" value="5.0" oninput="updateCoreLabels()" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Baffle, Operating Conditions & Precision -->
+      <div class="ctrl-card">
+        <div class="ctrl-title"><span>Baffle, Operating Conditions &amp; Quality</span></div>
+        <div class="field">
+          <div class="field-head"><span>Soluble Boron (ppm)</span><span class="field-val" id="val-core-boron">600 ppm</span></div>
+          <input type="range" id="core-boron" min="0" max="2500" step="25" value="600" oninput="updateCoreLabels()" />
+        </div>
+        <div class="field">
+          <div class="field-head"><span>Fuel Temperature (K)</span><span class="field-val" id="val-core-tfuel">900 K</span></div>
+          <input type="range" id="core-tfuel" min="600" max="1500" step="25" value="900" oninput="updateCoreLabels()" />
+        </div>
+        <div class="field">
+          <div class="field-head"><span>Moderator Void (%)</span><span class="field-val" id="val-core-void">0%</span></div>
+          <input type="range" id="core-void" min="0" max="60" step="5" value="0" oninput="updateCoreLabels()" />
+        </div>
+        <div class="field">
+          <div class="field-head"><span>SS304 Baffle Thickness (cm)</span><span class="field-val" id="val-core-baffle">6.0 cm</span></div>
+          <input type="range" id="core-baffle" min="2.0" max="15.0" step="0.5" value="6.0" oninput="updateCoreLabels(); renderCoreClusterSVG();" />
+        </div>
+        <label class="check-row">
+          <input type="checkbox" id="core-ax-dens" checked />
+          <span>4-Slab Axial Water Density Profile (0.73 &rarr; 0.65 g/cm&sup3;)</span>
+        </label>
+        <div class="field">
+          <label class="field-head" for="core-quality"><span>Monte Carlo Quality</span></label>
+          <select id="core-quality">
+            <option value="fast" selected id="core-qual-fast-opt">Fast (~20&ndash;45s &middot; 10,000 n &times; 70 batches)</option>
+            <option value="high" id="core-qual-high-opt">High (~2.5 min &middot; 25,000 n &times; 120 batches)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Full-Core Reference Baseline Comparison -->
+      <div class="ctrl-card">
+        <div class="ctrl-title"><span>Full-Core Baseline (&Delta;&rho; pcm)</span></div>
+        <div class="field">
+          <label class="field-head" for="core-baseline"><span>Compare Against Saved Core Run</span></label>
+          <select id="core-baseline" onchange="onCoreBaselineChanged()">
+            <option value="">None (No reactivity reference)</option>
+          </select>
+          <div class="field-hint">Select a previous Full-Core run (e.g., 163-Core ARO) to compute cluster bank worth or reactivity swing &Delta;&rho; in pcm.</div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="workspace" id="ws-fullcore">
+      <!-- 1. VVER-1200 Full-Core Safety Limits Strip -->
+      <div class="safety-strip" id="core-safety-strip">
+        <div class="safety-card status-INFO">
+          <div class="safety-top"><span class="safety-name">Full-Core Status</span><span class="status-badge INFO">READY</span></div>
+          <div class="safety-val">Awaiting Core Run</div>
+          <div class="safety-limit">Click any of the 121 CRDM clusters on the left map and run Static 3D Snapshot or 3D Time Evolution</div>
+        </div>
+      </div>
+
+      <!-- 2. Time-Step Scrubber Card (shown automatically for fullcore_depletion) -->
+      <div class="scrubber-card" id="core-scrubber-card">
+        <div class="scrubber-top">
+          <button type="button" class="scrubber-play-btn" id="btn-core-play" onclick="toggleCorePlayback()">&#9654; Play</button>
+          <div class="scrubber-slider-wrap">
+            <input type="range" id="core-step-slider" min="0" max="6" step="1" value="0" oninput="selectCoreDepletionStep(Number(this.value), true)" />
+          </div>
+          <span class="scrubber-summary" id="core-step-summary">Day 0.0 | 0.00 GWd/tU | k_eff = &mdash;</span>
+        </div>
+        <div class="step-chips" id="core-step-chips"></div>
+      </div>
+
+      <!-- 3. Interactive 3D 163-Assembly Core Viewer -->
+      <div class="panel-card">
+        <div class="card-header">
+          <h2 id="core-3d-title">3D VVER-1200 Full 163-Assembly Core &amp; Steel Baffle</h2>
+          <div class="card-tools">
+            <button class="view-btn" id="btn-core-full" onclick="setCoreCutaway(false)">Full Core (163 Assy)</button>
+            <button class="view-btn cut-active" id="btn-core-cut" onclick="setCoreCutaway(true)">Half Cutaway (y &ge; 0)</button>
+            <button class="view-btn" onclick="resetCoreCamera()">Reset Camera</button>
+          </div>
+        </div>
+        <div class="plot-viewport vp-3d">
+          <div class="plotly-host"><div id="core-3d-plot"></div></div>
+          <div class="plot-placeholder" id="core-3d-empty">
+            <h3>3D 163-Assembly Reactor Core Viewer</h3>
+            <p>Select individual control clusters on the 121-CRDM hex map, configure 3-zone fuel enrichments and baffle thickness, and run either a Static 3D Snapshot or 3D Time Evolution depletion.</p>
+          </div>
+          <aside class="hud-card" id="core-hud">
+            <div class="hud-header">
+              <span id="core-hud-title">CORE METRICS</span>
+              <span class="hud-mode-tag" id="core-hud-mode">Cutaway (y &ge; 0)</span>
+            </div>
+            <table class="hud-table">
+              <tr><td class="k">k<sub>eff</sub></td><td class="v" id="core-hud-keff">&mdash;</td></tr>
+              <tr><td class="k">&Delta;&rho; vs Baseline</td><td class="v" id="core-hud-drho">&mdash;</td></tr>
+              <tr><td class="k">Radial Peaking (K<sub>q</sub>)</td><td class="v" id="core-hud-kq">&mdash;</td></tr>
+              <tr><td class="k">3D Peaking (Assy)</td><td class="v" id="core-hud-fq">&mdash;</td></tr>
+              <tr><td class="k">Axial Offset (AO)</td><td class="v" id="core-hud-ao">&mdash;</td></tr>
+              <tr><td class="k">Neutron Leakage</td><td class="v" id="core-hud-leak">&mdash;</td></tr>
+              <tr><td class="k">Baffle / Refl R</td><td class="v" id="core-hud-radii">&mdash;</td></tr>
+            </table>
+            <div class="hud-legend-title">Core Legend</div>
+            <div class="hud-legend-item"><span class="swatch swatch-fuel"></span><span>163 Fuel Assemblies (P/P<sub>avg</sub>)</span></div>
+            <div class="hud-legend-item"><span class="swatch swatch-cr-in"></span><span id="core-leg-banks">Inserted Control Clusters</span></div>
+            <div class="hud-legend-item"><span class="swatch swatch-baffle"></span><span>SS304 Steel Core Baffle</span></div>
+            <div class="hud-legend-item"><span class="swatch swatch-refl"></span><span>Outer Water Reflector (Vacuum BC)</span></div>
+            <div class="hud-note">Rotate/zoom freely; hover any assembly prism for (x, y, z) and local relative power.</div>
+          </aside>
+        </div>
+      </div>
+
+      <!-- 4. 2D Core Analysis Row -->
+      <div class="analysis-row">
+        <div class="panel-card">
+          <div class="card-header">
+            <h2 id="core-2d-title">2D 163-Assembly Core Power Map (K<sub>q</sub>)</h2>
+          </div>
+          <div class="plot-viewport vp-2d">
+            <div class="plotly-host"><div id="core-2d-plot"></div></div>
+            <div class="plot-placeholder" id="core-2d-empty">
+              <h3>2D Full-Core Assembly Power Map</h3>
+              <p>Displays assembly-by-assembly radial peaking across all 163 VVER-1200 positions with rodded cluster markers, SS304 baffle, and outer reflector rings.</p>
+            </div>
+          </div>
+        </div>
+        <div class="panel-card">
+          <div class="card-header">
+            <h2 id="core-ax-title">Core Axial Power Profile P(z) / P<sub>avg</sub> (&plusmn;1&sigma;)</h2>
+          </div>
+          <div class="plot-viewport vp-2d">
+            <div class="plotly-host"><div id="core-ax-plot"></div></div>
+            <div class="plot-placeholder" id="core-ax-empty">
+              <h3>Whole-Core Axial Profile</h3>
+              <p>Shows core-integrated axial power across 12 slices with control cluster tip elevation z<sub>tip</sub> and &plusmn;1&sigma; Monte Carlo uncertainty band.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. Full-Core Time Evolution & Decay Chains Section -->
+      <div class="info-note-card" id="core-snapshot-note">
+        <span>
+          <strong>Time Evolution &amp; Decay Chains:</strong> Switch to <strong>3D Time Evolution (~2 min)</strong> in the left sidebar to track full-core k<sub>eff</sub>(t), <sup>135</sup>Xe equilibrium poisoning, <sup>157</sup>Gd burnable absorber depletion, <sup>239</sup>Pu breeding by zone, and 3D time-step playback.
+        </span>
+        <button type="button" class="mini-btn" onclick="setCoreRunMode('depletion')">Switch to 3D Time Evolution</button>
+      </div>
+
+      <div class="core-depletion-section" id="core-depletion-section">
+        <!-- Cycle Summary Strip -->
+        <div class="safety-strip" id="core-cycle-summary-strip"></div>
+
+        <!-- Side-by-Side Evolution Charts -->
+        <div class="analysis-row">
+          <div class="panel-card">
+            <div class="card-header">
+              <h2>Core k<sub>eff</sub>(t) &amp; Reactivity Evolution</h2>
+              <div class="card-tools">
+                <button type="button" class="view-btn active" id="btn-core-x-bu" onclick="setCoreDeplXAxis('burnup')">Burnup (GWd/tU)</button>
+                <button type="button" class="view-btn" id="btn-core-x-days" onclick="setCoreDeplXAxis('days')">Days (EFPD)</button>
+                <label class="check-row" style="margin-left:4px;">
+                  <input type="checkbox" id="core-evo-show-rho" onchange="renderCoreEvolutionCharts()" />
+                  <span>&rho; (pcm)</span>
+                </label>
+              </div>
+            </div>
+            <div class="plot-viewport vp-burnup">
+              <div class="plotly-host"><div id="core-keff-evo-plot"></div></div>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="card-header">
+              <h2 id="core-nuc-title">Decay Chain &amp; Isotopic Inventory</h2>
+              <div class="card-tools">
+                <select class="compact-select" id="core-nuc-zone" onchange="renderCoreNuclideChart()" aria-label="Fuel Zone Selector">
+                  <option value="Core Average">Core Average</option>
+                </select>
+                <label class="check-row">
+                  <input type="checkbox" id="core-nuc-log-y" onchange="renderCoreNuclideChart()" />
+                  <span>Log Y</span>
+                </label>
+              </div>
+            </div>
+            <div class="nuclide-toolbar">
+              <div class="nuclide-checks" id="core-nuc-checks"></div>
+              <div class="card-tools">
+                <button type="button" class="mini-btn" onclick="selectCoreNuclideGroup('actinides')">Actinides</button>
+                <button type="button" class="mini-btn" onclick="selectCoreNuclideGroup('poisons')">Poisons (Xe/Sm/Gd)</button>
+                <button type="button" class="mini-btn" onclick="selectCoreNuclideGroup('all')">All</button>
+              </div>
+            </div>
+            <div class="plot-viewport vp-burnup">
+              <div class="plotly-host"><div id="core-nuc-evo-plot"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ==================== HISTORY SLIDE-OVER DRAWER ==================== -->
+<div class="drawer-backdrop" id="history-backdrop" onclick="toggleHistoryDrawer(false)"></div>
+<aside class="history-drawer" id="history-drawer" aria-label="Simulation Run History">
+  <div class="drawer-head">
+    <h2>Saved Simulation History</h2>
+    <button class="drawer-close" onclick="toggleHistoryDrawer(false)">Close</button>
+  </div>
+  <div class="drawer-filters">
+    <button class="view-btn active" id="hfilt-all" onclick="setHistoryFilter('all')">All</button>
+    <button class="view-btn" id="hfilt-assembly" onclick="setHistoryFilter('assembly')">Assembly</button>
+    <button class="view-btn" id="hfilt-fullcore" onclick="setHistoryFilter('fullcore')">3D Core</button>
+    <button class="view-btn" id="hfilt-fullcore_depletion" onclick="setHistoryFilter('fullcore_depletion')">Core Depl</button>
+  </div>
+  <div class="drawer-list" id="history-list">
+    <div style="color:#64748b;font-size:12.5px;text-align:center;padding:24px;">No completed simulations yet.</div>
+  </div>
+</aside>
+
+<script>
+"use strict";
+
+/* ============================================================================
+ * GLOBAL WORKBENCH STATE
+ * ========================================================================== */
+const STATE = {
+  activeTab: "assembly",
+  defaults: null,
+  presets: [],
+  selectedRods: new Set(),
+  coreRunMode: "snapshot", // "snapshot" | "depletion"
+  selectedClusters: new Set(),
+  coreDepletionStep: 0,
+  corePlayTimer: null,
+  core3dRevision: 1,
+  coreDeplCmax3D: null,
+  coreDeplCrange2D: null,
+  history: [],
+  historyFilter: "all",
+  activeJobId: null,
+  activeJobKind: null,
+  pollTimer: null,
+  results: {
+    assembly: null,
+    fullcore: null, // Holds fullcore snapshot, fullcore_depletion, or legacy depletion
+  },
+  dirtyTabs: {
+    assembly: false,
+    fullcore: false,
+  },
+  assyCutaway: true,
+  assyFrontTraces: [],
+  coreCutaway: true,
+  coreFrontTraces: [],
+  coreDeplXAxis: "burnup",
+  coreNuclideEnabled: {
+    U235: true,
+    U238: false,
+    Pu239: true,
+    Pu240: true,
+    Gd155: true,
+    Gd157: true,
+    Xe135: true,
+    Sm149: true,
+  },
+};
+
+const NUCLIDE_META = {
+  U235:  { label: "U-235",  color: "#1e3a8a" },
+  U238:  { label: "U-238",  color: "#64748b" },
+  Pu239: { label: "Pu-239", color: "#b91c1c" },
+  Pu240: { label: "Pu-240", color: "#ea580c" },
+  Gd155: { label: "Gd-155", color: "#0f766e" },
+  Gd157: { label: "Gd-157", color: "#10b981" },
+  Xe135: { label: "Xe-135", color: "#7c3aed" },
+  Sm149: { label: "Sm-149", color: "#db2777" },
+};
+
+/* ============================================================================
+ * FORMATTING & DOM UTILITIES
+ * ========================================================================== */
+function fmtNum(v, digits = 3, fallback = "—") {
+  if (v === null || v === undefined) return fallback;
+  const n = Number(v);
+  return Number.isFinite(n) ? n.toFixed(digits) : fallback;
+}
+
+function fmtSigned(v, digits = 1, fallback = "—") {
+  if (v === null || v === undefined) return fallback;
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return (n >= 0 ? "+" : "") + n.toFixed(digits);
+}
+
+function escHtml(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function kindToUiBucket(kind) {
+  return kind === "assembly" ? "assembly" : "fullcore";
+}
+
+function kindDisplayName(kind) {
+  if (kind === "assembly") return "Assembly";
+  if (kind === "fullcore") return "3D Core";
+  if (kind === "fullcore_depletion") return "Core Depl";
+  if (kind === "depletion") return "Burnup";
+  return String(kind || "");
+}
+
+function showError(kind, msg) {
+  const bucket = kindToUiBucket(kind);
+  const el = document.getElementById("err-" + bucket);
+  if (!el) return;
+  if (!msg) {
+    el.classList.remove("visible");
+    el.textContent = "";
+  } else {
+    el.textContent = msg;
+    el.classList.add("visible");
+  }
+}
+
+function setRunButtonsDisabled(disabled) {
+  ["btn-run-assembly", "btn-run-fullcore"].forEach((id) => {
+    const b = document.getElementById(id);
+    if (b) b.disabled = disabled;
+  });
+  ["btn-cancel-global", "btn-cancel-assembly", "btn-cancel-fullcore"].forEach((id) => {
+    const c = document.getElementById(id);
+    if (c) {
+      c.classList.toggle("visible", disabled);
+      c.disabled = false;
+    }
+  });
+}
+
+async function cancelActiveJob() {
+  const jobId = STATE.activeJobId;
+  const endpoint = jobId ? "/api/cancel/" + encodeURIComponent(jobId) : "/api/cancel";
+  ["btn-cancel-global", "btn-cancel-assembly", "btn-cancel-fullcore"].forEach((id) => {
+    const c = document.getElementById(id);
+    if (c) c.disabled = true;
+  });
+  updateGlobalStatus("running", "Cancelling OpenMC...");
+  try {
+    await fetch(endpoint, { method: "POST" });
+  } catch (_) {}
+}
+
+function updateGlobalStatus(mode, text) {
+  const pill = document.getElementById("global-status-pill");
+  const label = document.getElementById("global-status-text");
+  pill.classList.remove("running", "error");
+  if (mode === "running") pill.classList.add("running");
+  if (mode === "error") pill.classList.add("error");
+  label.textContent = text;
+}
+
+function updateProgressUI(kind, visible, pct, stage, elapsedS, stateClass = "") {
+  const bucket = kindToUiBucket(kind);
+  const box = document.getElementById("prog-" + bucket);
+  if (!box) return;
+  box.classList.toggle("visible", visible);
+  box.classList.remove("done", "error", "cancelled");
+  if (stateClass) box.classList.add(stateClass);
+  const p = Math.max(0, Math.min(100, Number(pct) || 0));
+  document.getElementById("prog-" + bucket + "-bar").style.width = p.toFixed(1) + "%";
+  document.getElementById("prog-" + bucket + "-stage").textContent = stage || "Working...";
+  document.getElementById("prog-" + bucket + "-time").textContent = `${fmtNum(elapsedS, 1, "0.0")}s (${p.toFixed(0)}%)`;
+}
+
+/* ============================================================================
+ * TAB SWITCHING & PLOTLY RESIZING
+ * ========================================================================== */
+function switchTab(tab) {
+  const target = tab === "assembly" ? "assembly" : "fullcore";
+  if (STATE.activeTab === "fullcore" && target !== "fullcore") {
+    stopCorePlayback();
+  }
+  STATE.activeTab = target;
+  ["assembly", "fullcore"].forEach((t) => {
+    document.getElementById("tab-btn-" + t).classList.toggle("active", t === target);
+    document.getElementById("panel-" + t).classList.toggle("active", t === target);
+  });
+
+  // Render any pending result completed while tab was hidden, then resize plots
+  requestAnimationFrame(() => {
+    if (STATE.dirtyTabs[target] && STATE.results[target]) {
+      STATE.dirtyTabs[target] = false;
+      if (target === "assembly") renderAssemblyResult(STATE.results.assembly);
+      else renderCoreTabResult(STATE.results.fullcore);
+    }
+    const plotIds =
+      target === "assembly"
+        ? ["assy-3d-plot", "assy-2d-plot", "assy-ax-plot"]
+        : ["core-3d-plot", "core-2d-plot", "core-ax-plot", "core-keff-evo-plot", "core-nuc-evo-plot"];
+    plotIds.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el && el.data) {
+        try { Plotly.Plots.resize(el); } catch (_) {}
+      }
+    });
+  });
+}
+
+function resetCamera(plotId, eye) {
+  const el = document.getElementById(plotId);
+  if (el && el.data) {
+    Plotly.relayout(el, { "scene.camera": { eye } });
+  }
+}
+
+function resetCoreCamera() {
+  STATE.core3dRevision += 1;
+  const el = document.getElementById("core-3d-plot");
+  if (el && el.data) {
+    Plotly.relayout(el, {
+      uirevision: STATE.core3dRevision,
+      "scene.camera": {
+        eye: { x: 1.55, y: -1.85, z: 0.92 },
+        center: { x: 0, y: 0, z: 0 },
+        up: { x: 0, y: 0, z: 1 },
+      },
+    });
+  }
+}
+
+/* ============================================================================
+ * BOOTSTRAP: LOAD /api/defaults AND /api/history
+ * ========================================================================== */
+async function initWorkbench() {
+  buildCoreNuclideCheckboxes();
+  setCoreRunMode("snapshot");
+  updateAssemblyControlLabels();
+  updateCoreLabels();
+
+  try {
+    const resp = await fetch("/api/defaults");
+    if (!resp.ok) throw new Error("HTTP " + resp.status);
+    STATE.defaults = await resp.json();
+    STATE.presets = STATE.defaults.presets || [];
+
+    // Populate Tab 1 presets dropdown
+    const sel = document.getElementById("assy-preset");
+    sel.innerHTML = "";
+    STATE.presets.forEach((p) => {
+      const opt = document.createElement("option");
+      opt.value = p.id;
+      opt.textContent = p.name;
+      sel.appendChild(opt);
+    });
+    if (STATE.presets.length > 0) {
+      applyPresetById(STATE.presets[0].id);
+    }
+
+    // Update chain availability banner for Tab 2 depletion mode
+    syncCoreChainWarning();
+
+    // Render interactive SVG maps for Tab 1 (18 GTs) and Tab 2 (163 Assemblies / 121 CRDM)
+    renderRodSelectorSVG();
+    renderCoreClusterSVG();
+    updateCoreLabels();
+
+    // Resume polling if a simulation is already active on the server
+    if (STATE.defaults.active_job_id) {
+      startPollingJob(STATE.defaults.active_job_id, null);
+    }
+  } catch (err) {
+    updateGlobalStatus("error", "Server error");
+    showError("assembly", "Failed to load /api/defaults: " + err.message);
+  }
+
+  await refreshHistory();
+}
+
+/* ============================================================================
+ * TAB 1: PRESETS, CONTROL LABELS, AND INTERACTIVE SVG HEX MAP
+ * ========================================================================== */
+function applyPresetById(presetId) {
+  const p = STATE.presets.find((x) => x.id === presetId);
+  if (!p) return;
+  document.getElementById("assy-preset-desc").textContent = p.description || "";
+  populateAssemblyControls(p.params);
+}
+
+function populateAssemblyControls(params) {
+  if (!params) return;
+  STATE.selectedRods = new Set((params.selected_rods || []).map((x) => Number(x)));
+  document.getElementById("assy-insertion").value = params.rod_insertion_pct ?? 0;
+  document.getElementById("assy-enr-in").value = params.inner_enrichment_wt ?? 4.4;
+  document.getElementById("assy-enr-out").value = params.outer_enrichment_wt ?? 4.4;
+  document.getElementById("assy-outer-mode").value = params.outer_ring_mode || "ring10";
+  document.getElementById("assy-ngd").value = params.n_gd_pins ?? 0;
+  document.getElementById("assy-gdwt").value = params.gd_wt_pct ?? 5.0;
+  document.getElementById("assy-boron").value = params.boron_ppm ?? 600;
+  document.getElementById("assy-tfuel").value = params.t_fuel_k ?? 900;
+  document.getElementById("assy-void").value = params.void_pct ?? 0;
+  document.getElementById("assy-ax-dens").checked = Boolean(params.axial_density_profile);
+  document.getElementById("assy-quality").value = params.quality || "fast";
+  updateAssemblyControlLabels();
+  renderRodSelectorSVG();
+}
+
+function setRodSelection(rodIds) {
+  STATE.selectedRods = new Set(rodIds);
+  updateAssemblyControlLabels();
+  renderRodSelectorSVG();
+}
+
+function toggleRodId(gtId) {
+  if (STATE.selectedRods.has(gtId)) {
+    STATE.selectedRods.delete(gtId);
+  } else {
+    STATE.selectedRods.add(gtId);
+  }
+  updateAssemblyControlLabels();
+  renderRodSelectorSVG();
+}
+
+function updateAssemblyControlLabels() {
+  const activeH = STATE.defaults?.constants?.active_h ?? 373.0;
+  const halfH = activeH / 2.0;
+  const insPct = Number(document.getElementById("assy-insertion").value);
+  const zTip = halfH - (insPct / 100.0) * activeH;
+
+  const badge = document.getElementById("rod-count-badge");
+  const nSel = STATE.selectedRods.size;
+  badge.textContent = `${nSel} / 18 selected`;
+  badge.classList.toggle("inserted", nSel > 0 && insPct > 0);
+
+  document.getElementById("val-assy-ins").innerHTML =
+    `${insPct.toFixed(0)}% (z<sub>tip</sub> = ${fmtSigned(zTip, 1)} cm)`;
+
+  const hint = document.getElementById("rod-ins-hint");
+  if (nSel > 0 && insPct === 0) {
+    hint.textContent = `${nSel} rod(s) selected — raise insertion depth above 0% to insert B4C into active fuel.`;
+    hint.style.color = "#b45309";
+  } else {
+    hint.textContent = "0% = fully withdrawn (ARO); 100% = fully inserted to z = -186.5 cm.";
+    hint.style.color = "";
+  }
+
+  document.getElementById("val-assy-enr-in").textContent = `${Number(document.getElementById("assy-enr-in").value).toFixed(1)}%`;
+  document.getElementById("val-assy-enr-out").textContent = `${Number(document.getElementById("assy-enr-out").value).toFixed(1)}%`;
+  document.getElementById("val-assy-ngd").textContent = String(document.getElementById("assy-ngd").value);
+  document.getElementById("val-assy-gdwt").textContent = `${Number(document.getElementById("assy-gdwt").value).toFixed(1)}%`;
+  document.getElementById("val-assy-boron").textContent = `${document.getElementById("assy-boron").value} ppm`;
+  document.getElementById("val-assy-tfuel").textContent = `${document.getElementById("assy-tfuel").value} K`;
+  document.getElementById("val-assy-void").textContent = `${document.getElementById("assy-void").value}%`;
+}
+
+function renderRodSelectorSVG() {
+  const svg = document.getElementById("rod-selector-svg");
+  if (!STATE.defaults || !STATE.defaults.assembly_preview_pins) return;
+
+  const pins = STATE.defaults.assembly_preview_pins;
+  const gdCandidates = STATE.defaults.gd_candidate_positions || [];
+  const nGd = Number(document.getElementById("assy-ngd").value) || 0;
+  const outerMode = document.getElementById("assy-outer-mode").value;
+  const enrIn = Number(document.getElementById("assy-enr-in").value);
+  const enrOut = Number(document.getElementById("assy-enr-out").value);
+  const showOuterDistinct = outerMode !== "none" && Math.abs(enrIn - enrOut) > 1e-4;
+  const outerRings = outerMode === "ring10" ? new Set([10]) : (outerMode === "ring9_10" ? new Set([9, 10]) : new Set());
+
+  const gdSet = new Set();
+  for (let i = 0; i < Math.min(nGd, gdCandidates.length); i++) {
+    gdSet.add(`${gdCandidates[i][0]},${gdCandidates[i][1]}`);
+  }
+
+  const assyPitch = STATE.defaults.constants?.assy_pitch ?? 23.6;
+  const rCorner = assyPitch / Math.sqrt(3.0);
+  const hexPts = [];
+  for (let k = 0; k < 6; k++) {
+    const a = (k * Math.PI) / 3.0;
+    hexPts.push(`${(rCorner * Math.cos(a)).toFixed(3)},${(-rCorner * Math.sin(a)).toFixed(3)}`);
+  }
+
+  const parts = [];
+  // Outer assembly hexagon
+  parts.push(`<polygon points="${hexPts.join(" ")}" fill="#f8fafc" stroke="#334155" stroke-width="0.32" />`);
+
+  // Subtle fuel pins + central tube
+  for (const p of pins) {
+    const sx = p.x.toFixed(3);
+    const sy = (-p.y).toFixed(3); // Invert Y so +y points upward
+    if (p.role === "CT") {
+      parts.push(`<circle cx="${sx}" cy="${sy}" r="0.62" fill="#e2e8f0" stroke="#475569" stroke-width="0.22"><title>Central Instrumentation Tube (0, 0)</title></circle>`);
+    } else if (p.role !== "GT") {
+      const key = `${p.ring},${p.idx}`;
+      let fill = "#cbd5e1";
+      let stroke = "#94a3b8";
+      let r = 0.43;
+      if (gdSet.has(key)) {
+        fill = "#10b981";
+        stroke = "#065f46";
+        r = 0.50;
+      } else if (showOuterDistinct && outerRings.has(p.ring)) {
+        fill = "#93c5fd";
+        stroke = "#3b82f6";
+      }
+      parts.push(`<circle cx="${sx}" cy="${sy}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="0.11" />`);
+    }
+  }
+
+  // Clickable 18 guide tubes
+  const gts = STATE.defaults.guide_tubes || [];
+  for (const gt of gts) {
+    const sx = gt.x.toFixed(3);
+    const sy = (-gt.y).toFixed(3);
+    const sel = STATE.selectedRods.has(gt.gt_id);
+    const fill = sel ? "#b91c1c" : "#e0f2fe";
+    const stroke = sel ? "#7f1d1d" : "#0284c7";
+    const textFill = sel ? "#ffffff" : "#0c4a6e";
+    parts.push(
+      `<g class="svg-gt-node" onclick="toggleRodId(${gt.gt_id})">` +
+      `<title>Guide Tube #${gt.gt_id} (Ring ${gt.ring}, ${gt.group}) — ${sel ? "SELECTED (click to deselect)" : "withdrawn (click to select)"}</title>` +
+      `<circle cx="${sx}" cy="${sy}" r="0.92" fill="${fill}" stroke="${stroke}" stroke-width="0.26" />` +
+      `<text x="${sx}" y="${(Number(sy) + 0.34).toFixed(3)}" text-anchor="middle" font-size="0.96" font-weight="700" font-family="monospace" fill="${textFill}">${gt.gt_id}</text>` +
+      `</g>`
+    );
+  }
+
+  svg.innerHTML = parts.join("");
+}
+
+/* ============================================================================
+ * TAB 2: FULL-CORE RUN MODE, 163-ASSEMBLY SVG CLUSTER MAP & CONTROLS
+ * ========================================================================== */
+function syncCoreChainWarning() {
+  const warn = document.getElementById("core-chain-warn");
+  if (!warn) return;
+  const missing = Boolean(STATE.defaults) && !STATE.defaults.chain_available;
+  warn.classList.toggle("visible", STATE.coreRunMode === "depletion" && missing);
+}
+
+function setCoreRunMode(mode) {
+  const m = mode === "depletion" ? "depletion" : "snapshot";
+  STATE.coreRunMode = m;
+
+  const btnSnap = document.getElementById("mode-btn-snapshot");
+  const btnDepl = document.getElementById("mode-btn-depletion");
+  if (btnSnap) {
+    btnSnap.classList.toggle("active", m === "snapshot");
+    btnSnap.setAttribute("aria-checked", String(m === "snapshot"));
+  }
+  if (btnDepl) {
+    btnDepl.classList.toggle("active", m === "depletion");
+    btnDepl.setAttribute("aria-checked", String(m === "depletion"));
+  }
+
+  const deplCard = document.getElementById("core-depletion-card");
+  if (deplCard) deplCard.style.display = m === "depletion" ? "flex" : "none";
+
+  const runBtn = document.getElementById("btn-run-fullcore");
+  if (runBtn) {
+    runBtn.textContent = m === "depletion" ? "Run Full-Core 3D Depletion" : "Run Full-Core 3D Snapshot";
+  }
+
+  const qFast = document.getElementById("core-qual-fast-opt");
+  const qHigh = document.getElementById("core-qual-high-opt");
+  if (qFast && qHigh) {
+    if (m === "depletion") {
+      qFast.textContent = "Fast (~2 min · 4,000 n × 50 batches, CASL flux)";
+      qHigh.textContent = "High (~8 min · 10,000 n × 80 batches, ENDF direct)";
+    } else {
+      qFast.textContent = "Fast (~20–45s · 10,000 n × 70 batches)";
+      qHigh.textContent = "High (~2.5 min · 25,000 n × 120 batches)";
+    }
+  }
+
+  syncCoreChainWarning();
+}
+
+function syncCoreCycleDays(source) {
+  const slider = document.getElementById("core-cycle-days");
+  const num = document.getElementById("core-cycle-days-num");
+  let val = Number(source === "num" ? num.value : slider.value);
+  if (!Number.isFinite(val)) val = 360;
+  val = Math.max(30, Math.min(900, Math.round(val)));
+  slider.value = val;
+  if (source !== "num") num.value = val;
+  document.getElementById("val-core-cycle-days").textContent = `${val} d`;
+}
+
+function getCoreLayoutMetadata() {
+  return STATE.defaults?.fullcore_layout || null;
+}
+
+function getMatchedClusterPresetKey() {
+  const presets = getCoreLayoutMetadata()?.cluster_presets;
+  if (!presets) return STATE.selectedClusters.size === 0 ? "ARO" : null;
+  const selArr = Array.from(STATE.selectedClusters).sort((a, b) => a - b);
+  for (const key of ["ARO", "BANK10", "HALF_BANKS", "SCRAM_ALL", "SCRAM_STUCK_ROD"]) {
+    const arr = (presets[key] || []).slice().sort((a, b) => a - b);
+    if (arr.length === selArr.length && arr.every((v, i) => v === selArr[i])) {
+      return key;
+    }
+  }
+  return null;
+}
+
+function inferBankModeFromSelection() {
+  const matched = getMatchedClusterPresetKey();
+  if (matched === "ARO") return "ARO";
+  if (matched === "BANK10") return "BANK10_HALF";
+  if (matched === "HALF_BANKS") return "BANKS_HALF";
+  if (matched === "SCRAM_ALL") return "SCRAM_ALL";
+  if (matched === "SCRAM_STUCK_ROD") return "SCRAM_STUCK_ROD";
+  return "ARO";
+}
+
+function applyClusterPreset(presetKey) {
+  const meta = getCoreLayoutMetadata();
+  const presets = meta?.cluster_presets || {};
+  const ids = presets[presetKey] || [];
+  STATE.selectedClusters = new Set(ids.map((x) => Number(x)));
+
+  const insEl = document.getElementById("core-insertion");
+  if (presetKey === "ARO") {
+    insEl.value = 0;
+  } else if (presetKey === "BANK10" || presetKey === "HALF_BANKS") {
+    insEl.value = 50;
+  } else if (presetKey === "SCRAM_ALL" || presetKey === "SCRAM_STUCK_ROD") {
+    insEl.value = 100;
+  }
+  updateCoreLabels();
+  renderCoreClusterSVG();
+}
+
+function toggleClusterId(assyId) {
+  const id = Number(assyId);
+  if (STATE.selectedClusters.has(id)) {
+    STATE.selectedClusters.delete(id);
+  } else {
+    STATE.selectedClusters.add(id);
+    // If user clicks first cluster while depth is 0%, nudge to 50% or keep explicit?
+    // Keep depth explicit so user stays in full control; amber hint warns if depth == 0%.
+  }
+  updateCoreLabels();
+  renderCoreClusterSVG();
+}
+
+function renderCoreClusterSVG() {
+  const svg = document.getElementById("core-cluster-svg");
+  const meta = getCoreLayoutMetadata();
+  if (!svg || !meta || !Array.isArray(meta.assemblies) || meta.assemblies.length === 0) return;
+
+  const assemblies = meta.assemblies;
+  const hexGeom = detectCoreHexOrientation(assemblies);
+  const rHex = hexGeom.hexRadius * 0.96;
+  const aOff = hexGeom.vertexAngleOffset;
+  const rBafIn = Number(meta.baffle_inner_r_cm || 168.0);
+  const bafThick = Number(document.getElementById("core-baffle")?.value || 6.0);
+  const rBafOut = rBafIn + bafThick;
+  const nGdOuter = Number(document.getElementById("core-ngd")?.value || 0);
+
+  const cosV = [], sinV = [];
+  for (let s = 0; s < 6; s++) {
+    const a = aOff + (2.0 * Math.PI * s) / 6.0;
+    cosV.push(Math.cos(a));
+    sinV.push(Math.sin(a));
+  }
+
+  const parts = [];
+  // Outer SS304 baffle thickness ring & inner dashed core baffle circle
+  parts.push(
+    `<circle cx="0" cy="0" r="${rBafOut.toFixed(1)}" fill="#f8fafc" stroke="#94a3b8" stroke-width="2.0" />`
+  );
+  parts.push(
+    `<circle cx="0" cy="0" r="${rBafIn.toFixed(1)}" fill="#ffffff" stroke="#475569" stroke-width="1.8" stroke-dasharray="6,4" />`
+  );
+
+  for (const a of assemblies) {
+    const cx = Number(a.x);
+    const cy = -Number(a.y); // Invert Y so +y points upward in SVG
+    const pts = [];
+    for (let s = 0; s < 6; s++) {
+      const px = cx + rHex * cosV[s];
+      const py = cy - rHex * sinV[s];
+      pts.push(`${px.toFixed(1)},${py.toFixed(1)}`);
+    }
+
+    if (!a.has_crdm) {
+      // Non-CRDM peripheral Zone-3 reflector-facing fuel (not clickable for control clusters)
+      const fill = "#e6f7f4";
+      const stroke = "#5ea89e";
+      parts.push(
+        `<g class="svg-assy-periph">` +
+        `<title>Assy #${a.assy_id} (Ring ${a.ring}, Zone ${a.zone}, Peripheral Fuel — No CRDM)</title>` +
+        `<polygon points="${pts.join(" ")}" fill="${fill}" stroke="${stroke}" stroke-width="1.15" stroke-dasharray="3,2" />` +
+        (nGdOuter > 0
+          ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="2.2" fill="#0f766e" opacity="0.65" />`
+          : "") +
+        `</g>`
+      );
+      continue;
+    }
+
+    const sel = STATE.selectedClusters.has(a.assy_id);
+    let fill = "#e0f2fe";
+    let stroke = "#64748b";
+    if (sel) {
+      fill = "#b91c1c";
+      stroke = "#7f1d1d";
+    } else if (a.zone === 1) {
+      fill = "#e0f2fe";
+      stroke = "#64748b";
+    } else if (a.zone === 2) {
+      fill = "#93c5fd";
+      stroke = "#2563eb";
+    } else {
+      fill = "#99f6e4";
+      stroke = "#0f766e";
+    }
+
+    parts.push(
+      `<g class="svg-assy-crdm" onclick="toggleClusterId(${a.assy_id})">` +
+      `<title>Assy #${a.assy_id} (Ring ${a.ring}, Zone ${a.zone}, CRDM)${sel ? " — B4C SELECTED (click to withdraw)" : " — click to insert cluster"}</title>` +
+      `<polygon points="${pts.join(" ")}" fill="${fill}" stroke="${stroke}" stroke-width="${sel ? "1.6" : "1.15"}" />` +
+      (sel
+        ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.4" fill="#ffffff" stroke="#7f1d1d" stroke-width="0.9" />`
+        : `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="1.4" fill="#334155" opacity="0.35" />`) +
+      `</g>`
+    );
+  }
+
+  svg.innerHTML = parts.join("");
+}
+
+function updateCoreLabels() {
+  const activeH = STATE.defaults?.constants?.active_h ?? 373.0;
+  const halfH = activeH / 2.0;
+  const insPct = Number(document.getElementById("core-insertion").value);
+  const zTip = halfH - (insPct / 100.0) * activeH;
+
+  const nSel = STATE.selectedClusters.size;
+  const badge = document.getElementById("core-cluster-badge");
+  if (badge) {
+    badge.textContent = `${nSel} / 121 clusters`;
+    badge.classList.toggle("inserted", nSel > 0 && insPct > 0);
+  }
+
+  const matchedPreset = getMatchedClusterPresetKey();
+  ["ARO", "BANK10", "HALF_BANKS", "SCRAM_ALL", "SCRAM_STUCK_ROD"].forEach((k) => {
+    const b = document.getElementById("cpreset-" + k);
+    if (b) b.classList.toggle("active-preset", matchedPreset === k);
+  });
+
+  document.getElementById("val-core-ins").innerHTML =
+    `${insPct.toFixed(0)}% (z<sub>tip</sub> = ${fmtSigned(zTip, 1)} cm)`;
+
+  const insHint = document.getElementById("core-ins-hint");
+  if (insHint) {
+    if (nSel > 0 && insPct === 0) {
+      insHint.textContent = `${nSel} cluster(s) selected — raise insertion depth above 0% to insert B4C into active core.`;
+      insHint.style.color = "#b45309";
+    } else {
+      insHint.textContent = "0% = withdrawn (+186.5 cm); 100% = full core insertion (-186.5 cm).";
+      insHint.style.color = "";
+    }
+  }
+
+  document.getElementById("val-core-z1").textContent = `${Number(document.getElementById("core-z1").value).toFixed(1)}%`;
+  document.getElementById("val-core-z2").textContent = `${Number(document.getElementById("core-z2").value).toFixed(1)}%`;
+  document.getElementById("val-core-z3").textContent = `${Number(document.getElementById("core-z3").value).toFixed(1)}%`;
+  document.getElementById("val-core-ngd").textContent = String(document.getElementById("core-ngd").value);
+  document.getElementById("val-core-gdwt").textContent = `${Number(document.getElementById("core-gdwt").value).toFixed(1)}%`;
+  document.getElementById("val-core-baffle").textContent = `${Number(document.getElementById("core-baffle").value).toFixed(1)} cm`;
+  document.getElementById("val-core-boron").textContent = `${document.getElementById("core-boron").value} ppm`;
+  document.getElementById("val-core-tfuel").textContent = `${document.getElementById("core-tfuel").value} K`;
+  document.getElementById("val-core-void").textContent = `${document.getElementById("core-void").value}%`;
+
+  const cycleDays = Number(document.getElementById("core-cycle-days").value);
+  document.getElementById("val-core-cycle-days").textContent = `${cycleDays} d`;
+  document.getElementById("val-core-n-steps").textContent = `${document.getElementById("core-n-steps").value} steps`;
+  const mw = Number(document.getElementById("core-power-mw").value) || 3200;
+  document.getElementById("val-core-power-mw").innerHTML = `${mw.toFixed(0)} MW<sub>th</sub>`;
+}
+
+function populateCoreControls(params, resultObj = null) {
+  if (!params) return;
+  if (params.enr_zone1_wt != null) document.getElementById("core-z1").value = params.enr_zone1_wt;
+  if (params.enr_zone2_wt != null) document.getElementById("core-z2").value = params.enr_zone2_wt;
+  if (params.enr_zone3_wt != null) document.getElementById("core-z3").value = params.enr_zone3_wt;
+  if (params.n_gd_outer != null) document.getElementById("core-ngd").value = params.n_gd_outer;
+  if (params.gd_wt_pct != null) document.getElementById("core-gdwt").value = params.gd_wt_pct;
+  if (params.boron_ppm != null) document.getElementById("core-boron").value = params.boron_ppm;
+  if (params.t_fuel_k != null) document.getElementById("core-tfuel").value = params.t_fuel_k;
+  if (params.void_pct != null) document.getElementById("core-void").value = params.void_pct;
+  if (params.axial_density_profile != null) document.getElementById("core-ax-dens").checked = Boolean(params.axial_density_profile);
+  if (params.bank_insertion_pct != null) document.getElementById("core-insertion").value = params.bank_insertion_pct;
+  if (params.baffle_thickness_cm != null) document.getElementById("core-baffle").value = params.baffle_thickness_cm;
+  if (params.quality) document.getElementById("core-quality").value = params.quality;
+
+  if (params.cycle_days != null) {
+    document.getElementById("core-cycle-days").value = params.cycle_days;
+    document.getElementById("core-cycle-days-num").value = params.cycle_days;
+  }
+  if (params.n_steps != null) document.getElementById("core-n-steps").value = params.n_steps;
+  if (params.core_power_mw != null) document.getElementById("core-power-mw").value = params.core_power_mw;
+
+  // Restore exact selected_clusters (or reconstruct from legacy bank_mode / assemblies)
+  if (Array.isArray(params.selected_clusters)) {
+    STATE.selectedClusters = new Set(params.selected_clusters.map((x) => Number(x)));
+  } else {
+    const snapAssy =
+      resultObj?.assemblies ||
+      resultObj?.step_snapshots?.[0]?.assemblies ||
+      [];
+    const roddedIds = snapAssy.filter((a) => a.rodded).map((a) => Number(a.assy_id));
+    if (roddedIds.length > 0) {
+      STATE.selectedClusters = new Set(roddedIds);
+    } else {
+      const bm = String(params.bank_mode || "ARO").toUpperCase();
+      const presets = getCoreLayoutMetadata()?.cluster_presets || {};
+      const mapLegacy = {
+        ARO: "ARO",
+        BANK10_HALF: "BANK10",
+        BANKS_HALF: "HALF_BANKS",
+        SCRAM_ALL: "SCRAM_ALL",
+        SCRAM_STUCK_ROD: "SCRAM_STUCK_ROD",
+      };
+      const key = mapLegacy[bm] || "ARO";
+      STATE.selectedClusters = new Set((presets[key] || []).map((x) => Number(x)));
+    }
+  }
+
+  updateCoreLabels();
+  renderCoreClusterSVG();
+}
+
+/* ============================================================================
+ * JOB SUBMISSION & POLLING
+ * ========================================================================== */
+function getSelectedBaselineRun() {
+  const baselineId = document.getElementById("assy-baseline").value;
+  if (!baselineId) return null;
+  return STATE.history.find((h) => h.job_id === baselineId) || null;
+}
+
+function onBaselineSelectionChanged() {
+  if (STATE.results.assembly) {
+    renderAssemblySafetyAndHud(STATE.results.assembly);
+  }
+}
+
+function getSelectedCoreBaselineRun() {
+  const el = document.getElementById("core-baseline");
+  if (!el || !el.value) return null;
+  return STATE.history.find((h) => h.job_id === el.value) || null;
+}
+
+function onCoreBaselineChanged() {
+  const res = STATE.results.fullcore;
+  if (!res) return;
+  if (res.kind === "fullcore_depletion") {
+    const view = buildCoreDepletionSnapshotView(res, STATE.coreDepletionStep);
+    if (view) renderFullCoreSafetyAndHud(view);
+  } else if (res.kind === "fullcore") {
+    renderFullCoreSafetyAndHud(res);
+  }
+}
+
+async function submitAssemblyRun() {
+  showError("assembly", "");
+  const baseline = getSelectedBaselineRun();
+  const payload = {
+    selected_rods: Array.from(STATE.selectedRods).sort((a, b) => a - b),
+    rod_insertion_pct: Number(document.getElementById("assy-insertion").value),
+    inner_enrichment_wt: Number(document.getElementById("assy-enr-in").value),
+    outer_enrichment_wt: Number(document.getElementById("assy-enr-out").value),
+    outer_ring_mode: document.getElementById("assy-outer-mode").value,
+    n_gd_pins: Number(document.getElementById("assy-ngd").value),
+    gd_wt_pct: Number(document.getElementById("assy-gdwt").value),
+    boron_ppm: Number(document.getElementById("assy-boron").value),
+    t_fuel_k: Number(document.getElementById("assy-tfuel").value),
+    void_pct: Number(document.getElementById("assy-void").value),
+    axial_density_profile: document.getElementById("assy-ax-dens").checked,
+    quality: document.getElementById("assy-quality").value,
+    ref_rho_pcm: baseline?.summary?.rho_pcm ?? null,
+  };
+  await postSimulationJob("/api/run_assembly", "assembly", payload);
+}
+
+async function submitFullCoreRun() {
+  showError("fullcore", "");
+  stopCorePlayback();
+  const coreBaseline = getSelectedCoreBaselineRun();
+  const payload = {
+    selected_clusters: Array.from(STATE.selectedClusters).sort((a, b) => a - b),
+    bank_mode: inferBankModeFromSelection(),
+    bank_insertion_pct: Number(document.getElementById("core-insertion").value),
+    enr_zone1_wt: Number(document.getElementById("core-z1").value),
+    enr_zone2_wt: Number(document.getElementById("core-z2").value),
+    enr_zone3_wt: Number(document.getElementById("core-z3").value),
+    n_gd_outer: Number(document.getElementById("core-ngd").value),
+    gd_wt_pct: Number(document.getElementById("core-gdwt").value),
+    boron_ppm: Number(document.getElementById("core-boron").value),
+    t_fuel_k: Number(document.getElementById("core-tfuel").value),
+    void_pct: Number(document.getElementById("core-void").value),
+    axial_density_profile: document.getElementById("core-ax-dens").checked,
+    baffle_thickness_cm: Number(document.getElementById("core-baffle").value),
+    quality: document.getElementById("core-quality").value,
+    ref_rho_pcm: coreBaseline?.summary?.rho_pcm ?? null,
+  };
+
+  if (STATE.coreRunMode === "depletion") {
+    payload.cycle_days = Number(document.getElementById("core-cycle-days").value);
+    payload.n_steps = Number(document.getElementById("core-n-steps").value);
+    payload.core_power_mw = Number(document.getElementById("core-power-mw").value) || 3200.0;
+    await postSimulationJob("/api/run_fullcore_depletion", "fullcore_depletion", payload);
+  } else {
+    await postSimulationJob("/api/run_fullcore", "fullcore", payload);
+  }
+}
+
+async function postSimulationJob(endpoint, kind, payload) {
+  setRunButtonsDisabled(true);
+  updateProgressUI(kind, true, 2, "Submitting job to OpenMC server...", 0.0);
+  updateGlobalStatus("running", `Starting ${kindDisplayName(kind)}...`);
+
+  try {
+    const resp = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json();
+    if (resp.status === 409) {
+      showError(kind, data.error || "Another OpenMC simulation is currently running.");
+      if (data.active_job_id) {
+        startPollingJob(data.active_job_id, null);
+      } else {
+        setRunButtonsDisabled(false);
+      }
+      return;
+    }
+    if (!resp.ok) {
+      throw new Error(data.error || `HTTP ${resp.status}`);
+    }
+    startPollingJob(data.job_id, kind);
+  } catch (err) {
+    setRunButtonsDisabled(false);
+    updateProgressUI(kind, true, 100, "Submission error", 0.0, "error");
+    showError(kind, err.message);
+    updateGlobalStatus("error", "Request failed");
+  }
+}
+
+function startPollingJob(jobId, knownKind) {
+  if (STATE.pollTimer) {
+    clearInterval(STATE.pollTimer);
+    STATE.pollTimer = null;
+  }
+  STATE.activeJobId = jobId;
+  STATE.activeJobKind = knownKind;
+  setRunButtonsDisabled(true);
+
+  const pollOnce = async () => {
+    try {
+      const resp = await fetch("/api/job/" + encodeURIComponent(jobId));
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
+      const job = await resp.json();
+      const kind = job.kind || STATE.activeJobKind || "assembly";
+      STATE.activeJobKind = kind;
+      const targetTab = kindToUiBucket(kind);
+
+      if (job.status === "running") {
+        updateProgressUI(kind, true, job.progress_pct, job.stage, job.elapsed_s);
+        updateGlobalStatus("running", `${kindDisplayName(kind)}: ${fmtNum(job.progress_pct, 0)}% (${fmtNum(job.elapsed_s, 1)}s)`);
+        return;
+      }
+
+      clearInterval(STATE.pollTimer);
+      STATE.pollTimer = null;
+      STATE.activeJobId = null;
+      setRunButtonsDisabled(false);
+
+      if (job.status === "done" && job.result) {
+        updateProgressUI(kind, true, 100, `Completed in ${fmtNum(job.elapsed_s, 1)}s`, job.elapsed_s, "done");
+        updateGlobalStatus("idle", `Idle · Last ${kindDisplayName(kind)} (${fmtNum(job.elapsed_s, 1)}s)`);
+        STATE.results[targetTab] = job.result;
+        if (STATE.activeTab === targetTab) {
+          if (targetTab === "assembly") renderAssemblyResult(job.result);
+          else renderCoreTabResult(job.result);
+        } else {
+          STATE.dirtyTabs[targetTab] = true;
+        }
+        await refreshHistory();
+      } else if (job.status === "cancelled") {
+        updateProgressUI(kind, true, job.progress_pct || 0, `Cancelled after ${fmtNum(job.elapsed_s, 1)}s`, job.elapsed_s, "cancelled");
+        showError(kind, "");
+        updateGlobalStatus("idle", "Idle · Cancelled");
+      } else {
+        updateProgressUI(kind, true, 100, "Simulation failed", job.elapsed_s, "error");
+        showError(kind, job.error || "Unknown OpenMC execution error.");
+        updateGlobalStatus("error", `${kindDisplayName(kind)} failed`);
+      }
+    } catch (err) {
+      clearInterval(STATE.pollTimer);
+      STATE.pollTimer = null;
+      setRunButtonsDisabled(false);
+      updateGlobalStatus("error", "Lost server connection");
+      if (STATE.activeJobKind) showError(STATE.activeJobKind, "Polling error: " + err.message);
+    }
+  };
+
+  pollOnce();
+  STATE.pollTimer = setInterval(pollOnce, 650);
+}
+
+/* ============================================================================
+ * 3D CLIENT-SIDE PRISM MESH BUILDERS (6-SIDED PRISMS, BACK/FRONT SPLIT)
+ * ========================================================================== */
+function buildFuelRodsMesh3D(pins, zEdges, radius, halfFilter) {
+  const nSides = 6;
+  const cosA = [];
+  const sinA = [];
+  for (let s = 0; s < nSides; s++) {
+    const a = (2.0 * Math.PI * s) / nSides;
+    cosA.push(Math.cos(a));
+    sinA.push(Math.sin(a));
+  }
+
+  const nZ = zEdges.length;
+  const xs = [], ys = [], zs = [], vals = [];
+  const ii = [], jj = [], kk = [];
+  let vOff = 0;
+  let count = 0;
+
+  for (let idx = 0; idx < pins.length; idx++) {
+    const pin = pins[idx];
+    const cx = pin.x;
+    const cy = pin.y;
+    if (halfFilter === "back" && cy < -0.05) continue;
+    if (halfFilter === "front" && cy >= -0.05) continue;
+    count++;
+
+    const pCell = pin.power_z || [];
+    const pNode = new Array(nZ);
+    pNode[0] = pCell[0] ?? 0;
+    pNode[nZ - 1] = pCell[pCell.length - 1] ?? 0;
+    for (let iz = 1; iz < nZ - 1; iz++) {
+      pNode[iz] = 0.5 * ((pCell[iz - 1] ?? 0) + (pCell[iz] ?? 0));
+    }
+
+    for (let iz = 0; iz < nZ; iz++) {
+      const zv = zEdges[iz];
+      const pv = Math.round(pNode[iz] * 1000) / 1000;
+      for (let s = 0; s < nSides; s++) {
+        xs.push(Math.round((cx + radius * cosA[s]) * 100) / 100);
+        ys.push(Math.round((cy + radius * sinA[s]) * 100) / 100);
+        zs.push(Math.round(zv * 100) / 100);
+        vals.push(pv);
+      }
+    }
+
+    for (let iz = 0; iz < nZ - 1; iz++) {
+      const b0 = vOff + iz * nSides;
+      const b1 = vOff + (iz + 1) * nSides;
+      for (let s = 0; s < nSides; s++) {
+        const sn = (s + 1) % nSides;
+        ii.push(b0 + s, b0 + s);
+        jj.push(b0 + sn, b1 + sn);
+        kk.push(b1 + sn, b1 + s);
+      }
+    }
+    vOff += nZ * nSides;
+  }
+
+  return { x: xs, y: ys, z: zs, intensity: vals, i: ii, j: jj, k: kk, count };
+}
+
+function buildUniformPrismsMesh3D(items, radius, halfFilter, angleOffset = 0.0, yCut = -0.05) {
+  // Each item: {x, y, zLo, zHi}
+  const nSides = 6;
+  const cosA = [], sinA = [];
+  for (let s = 0; s < nSides; s++) {
+    const a = angleOffset + (2.0 * Math.PI * s) / nSides;
+    cosA.push(Math.cos(a));
+    sinA.push(Math.sin(a));
+  }
+
+  const xs = [], ys = [], zs = [];
+  const ii = [], jj = [], kk = [];
+  let vOff = 0;
+  let count = 0;
+
+  for (const it of items) {
+    if (it.zHi - it.zLo < 0.2) continue;
+    if (halfFilter === "back" && it.y < yCut) continue;
+    if (halfFilter === "front" && it.y >= yCut) continue;
+    count++;
+
+    const zPair = [it.zLo, it.zHi];
+    for (let p = 0; p < 2; p++) {
+      const zv = Math.round(zPair[p] * 100) / 100;
+      for (let s = 0; s < nSides; s++) {
+        xs.push(Math.round((it.x + radius * cosA[s]) * 100) / 100);
+        ys.push(Math.round((it.y + radius * sinA[s]) * 100) / 100);
+        zs.push(zv);
+      }
+    }
+    for (let s = 0; s < nSides; s++) {
+      const sn = (s + 1) % nSides;
+      ii.push(vOff + s, vOff + s);
+      jj.push(vOff + sn, vOff + nSides + sn);
+      kk.push(vOff + nSides + sn, vOff + nSides + s);
+    }
+    // End caps
+    const cBot = vOff + 2 * nSides;
+    const cTop = cBot + 1;
+    xs.push(Math.round(it.x * 100) / 100, Math.round(it.x * 100) / 100);
+    ys.push(Math.round(it.y * 100) / 100, Math.round(it.y * 100) / 100);
+    zs.push(Math.round(it.zLo * 100) / 100, Math.round(it.zHi * 100) / 100);
+    for (let s = 0; s < nSides; s++) {
+      const sn = (s + 1) % nSides;
+      ii.push(cBot, cTop);
+      jj.push(vOff + sn, vOff + nSides + s);
+      kk.push(vOff + s, vOff + nSides + sn);
+    }
+    vOff += 2 * nSides + 2;
+  }
+
+  return { x: xs, y: ys, z: zs, i: ii, j: jj, k: kk, count };
+}
+
+function buildAssemblyWireframe3D(assyPitch, halfH) {
+  const rCorner = assyPitch / Math.sqrt(3.0);
+  const hx = [], hy = [];
+  for (let k = 0; k <= 6; k++) {
+    const a = (k * Math.PI) / 3.0;
+    hx.push(Math.round(rCorner * Math.cos(a) * 100) / 100);
+    hy.push(Math.round(rCorner * Math.sin(a) * 100) / 100);
+  }
+  const lx = [], ly = [], lz = [];
+  for (const zv of [-halfH, 0.0, halfH]) {
+    for (let k = 0; k <= 6; k++) { lx.push(hx[k]); ly.push(hy[k]); lz.push(zv); }
+    lx.push(null); ly.push(null); lz.push(null);
+  }
+  for (let k = 0; k < 6; k++) {
+    lx.push(hx[k], hx[k], null);
+    ly.push(hy[k], hy[k], null);
+    lz.push(-halfH, halfH, null);
+  }
+  return { x: lx, y: ly, z: lz };
+}
+
+/* ============================================================================
+ * TAB 1 RENDERING: SAFETY STRIP, 3D VIEWER, 2D PIN MAP, 1D AXIAL PROFILE
+ * ========================================================================== */
+function renderSafetyStrip(containerId, checks, extraCards = []) {
+  const host = document.getElementById(containerId);
+  const all = [...(checks || []), ...extraCards];
+  if (all.length === 0) {
+    host.innerHTML = "";
+    return;
+  }
+  host.innerHTML = all.map((c) => {
+    const st = c.status || "INFO";
+    return (
+      `<div class="safety-card status-${escHtml(st)}" title="${escHtml(c.note || "")}">` +
+      `<div class="safety-top">` +
+      `<span class="safety-name">${escHtml(c.name)}</span>` +
+      `<span class="status-badge ${escHtml(st)}">${escHtml(st)}</span>` +
+      `</div>` +
+      `<div class="safety-val">${escHtml(c.display)}</div>` +
+      `<div class="safety-limit">${escHtml(c.limit || "")}</div>` +
+      `</div>`
+    );
+  }).join("");
+}
+
+function computeAssemblyDeltaRho(res) {
+  const baseline = getSelectedBaselineRun();
+  if (baseline && baseline.summary && Number.isFinite(Number(baseline.summary.rho_pcm))) {
+    const drho = Number(res.rho_pcm) - Number(baseline.summary.rho_pcm);
+    const std = Math.hypot(Number(res.rho_std_pcm || 0), Number(baseline.summary.rho_std_pcm || 0));
+    return {
+      val: drho,
+      std,
+      label: `vs ${baseline.label}`,
+      display: `${fmtSigned(drho, 0)} ± ${fmtNum(std, 0)} pcm`,
+    };
+  }
+  if (res.delta_rho_pcm !== null && res.delta_rho_pcm !== undefined && Number.isFinite(Number(res.delta_rho_pcm))) {
+    return {
+      val: Number(res.delta_rho_pcm),
+      std: null,
+      label: "vs run reference baseline",
+      display: `${fmtSigned(res.delta_rho_pcm, 0)} pcm`,
+    };
+  }
+  return null;
+}
+
+function renderAssemblySafetyAndHud(res) {
+  const drho = computeAssemblyDeltaRho(res);
+  const extra = [];
+  if (drho) {
+    extra.push({
+      name: "Reactivity Worth (Δρ)",
+      display: drho.display,
+      limit: drho.label,
+      status: "INFO",
+      note: "Reactivity difference relative to selected baseline run in pcm (10^-5).",
+    });
+  }
+  renderSafetyStrip("assy-safety-strip", res.safety_checks || [], extra);
+
+  document.getElementById("assy-hud-keff").textContent = `${fmtNum(res.k_eff, 5)} ± ${fmtNum(res.k_std, 5)}`;
+  document.getElementById("assy-hud-drho").textContent = drho ? drho.display : "No baseline";
+  document.getElementById("assy-hud-fpin").textContent = fmtNum(res.f_pin, 3);
+  document.getElementById("assy-hud-fq").textContent = fmtNum(res.f_q_3d, 3);
+  document.getElementById("assy-hud-lhgr").textContent = `${fmtNum(res.lhgr_max_w_cm, 1)} W/cm`;
+  document.getElementById("assy-hud-ao").textContent = `${fmtSigned(res.axial_offset_pct, 2)}%`;
+
+  const nGd = (res.pins || []).filter((p) => p.role === "F_GD").length;
+  const gts = res.guide_tubes || [];
+  const nIn = gts.filter((g) => g.inserted).length;
+  const nOut = gts.length - nIn;
+  const insPct = res.params?.rod_insertion_pct ?? 0;
+
+  document.getElementById("assy-leg-fuel").innerHTML = `${(res.pins || []).length} Fuel Rods (P/P<sub>avg</sub>)`;
+  const gdRow = document.getElementById("assy-leg-gd-row");
+  gdRow.style.display = nGd > 0 ? "flex" : "none";
+  document.getElementById("assy-leg-gd").innerHTML = `${nGd} Gd<sub>2</sub>O<sub>3</sub> Rods (${fmtNum(res.params?.gd_wt_pct, 1)} wt%)`;
+  document.getElementById("assy-leg-cr-in").innerHTML = `${nIn} Inserted B<sub>4</sub>C Rods (${fmtNum(insPct, 0)}%)`;
+  document.getElementById("assy-leg-cr-out").textContent = `${nOut} Withdrawn Water Guide Tubes`;
+}
+
+function renderAssemblyResult(res) {
+  document.getElementById("assy-3d-empty").classList.add("hidden");
+  document.getElementById("assy-2d-empty").classList.add("hidden");
+  document.getElementById("assy-ax-empty").classList.add("hidden");
+  document.getElementById("assy-hud").classList.add("visible");
+
+  renderAssemblySafetyAndHud(res);
+  renderAssembly3D(res);
+  renderAssembly2DPinMap(res);
+  renderAssemblyAxialProfile(res);
+}
+
+function renderAssembly3D(res) {
+  const pins = res.pins || [];
+  const gts = res.guide_tubes || [];
+  const zEdges = res.z_edges || [];
+  const halfH = zEdges.length ? Math.abs(zEdges[zEdges.length - 1]) : 186.5;
+  const rCo = STATE.defaults?.constants?.r_co ?? 0.455;
+  const assyPitch = STATE.defaults?.constants?.assy_pitch ?? 23.6;
+
+  let cmax = 1.5;
+  for (const p of pins) {
+    for (const v of (p.power_z || [])) {
+      if (v > cmax) cmax = v;
+    }
+  }
+
+  const traces = [];
+  const frontIndices = [];
+
+  // 1. Fuel Rods BACK (y >= -0.05) — owns colorbar
+  const fBack = buildFuelRodsMesh3D(pins, zEdges, rCo, "back");
+  if (fBack.count > 0) {
+    traces.push({
+      type: "mesh3d",
+      x: fBack.x, y: fBack.y, z: fBack.z, i: fBack.i, j: fBack.j, k: fBack.k,
+      intensity: fBack.intensity,
+      colorscale: "Inferno", cmin: 0, cmax, showscale: true,
+      colorbar: {
+        title: { text: "3D Relative Power<br>P(x, y, z) / P<sub>avg</sub>", font: { size: 11.5 } },
+        thickness: 16, len: 0.76, x: 0.98,
+      },
+      lighting: { ambient: 0.65, diffuse: 0.65, specular: 0.2, roughness: 0.7 },
+      flatshading: false,
+      name: "Fuel Rods (Back)",
+      hovertemplate: "x: %{x:.2f} cm<br>y: %{y:.2f} cm<br>z: %{z:.1f} cm<br>P/P_avg: %{intensity:.2f}<extra>Fuel Rod</extra>",
+      visible: true,
+    });
+  }
+
+  // 2. Fuel Rods FRONT (y < -0.05) — hidden in cutaway
+  const fFront = buildFuelRodsMesh3D(pins, zEdges, rCo, "front");
+  if (fFront.count > 0) {
+    frontIndices.push(traces.length);
+    traces.push({
+      type: "mesh3d",
+      x: fFront.x, y: fFront.y, z: fFront.z, i: fFront.i, j: fFront.j, k: fFront.k,
+      intensity: fFront.intensity,
+      colorscale: "Inferno", cmin: 0, cmax, showscale: false,
+      lighting: { ambient: 0.65, diffuse: 0.65, specular: 0.2, roughness: 0.7 },
+      flatshading: false,
+      name: "Fuel Rods (Front)",
+      hovertemplate: "x: %{x:.2f} cm<br>y: %{y:.2f} cm<br>z: %{z:.1f} cm<br>P/P_avg: %{intensity:.2f}<extra>Fuel Rod</extra>",
+      visible: !STATE.assyCutaway,
+    });
+  }
+
+  // 3. Gd2O3 indicator top collars (emerald) so poisoned pins are visually identifiable in 3D
+  const gdCollars = pins
+    .filter((p) => p.role === "F_GD")
+    .map((p) => ({ x: p.x, y: p.y, zLo: halfH + 0.5, zHi: halfH + 8.0 }));
+  if (gdCollars.length > 0) {
+    const gBack = buildUniformPrismsMesh3D(gdCollars, 0.50, "back");
+    if (gBack.count > 0) {
+      traces.push({
+        type: "mesh3d",
+        x: gBack.x, y: gBack.y, z: gBack.z, i: gBack.i, j: gBack.j, k: gBack.k,
+        color: "#10b981", opacity: 0.95, name: "Gd2O3 Poison Rods", hoverinfo: "name", visible: true,
+      });
+    }
+    const gFront = buildUniformPrismsMesh3D(gdCollars, 0.50, "front");
+    if (gFront.count > 0) {
+      frontIndices.push(traces.length);
+      traces.push({
+        type: "mesh3d",
+        x: gFront.x, y: gFront.y, z: gFront.z, i: gFront.i, j: gFront.j, k: gFront.k,
+        color: "#10b981", opacity: 0.95, name: "Gd2O3 Poison Rods", hoverinfo: "name", visible: !STATE.assyCutaway,
+      });
+    }
+  }
+
+  // 4. Inserted B4C control rods [z_tip, +halfH + 22] and water-filled guide tube sleeves
+  const insertedItems = [];
+  const waterGtItems = [];
+  for (const gt of gts) {
+    const zTip = Number(gt.z_tip ?? halfH);
+    if (gt.inserted && zTip < halfH - 0.1) {
+      insertedItems.push({ x: gt.x, y: gt.y, zLo: zTip, zHi: halfH + 22.0 });
+      if (zTip > -halfH + 0.5) {
+        waterGtItems.push({ x: gt.x, y: gt.y, zLo: -halfH, zHi: zTip });
+      }
+    } else {
+      waterGtItems.push({ x: gt.x, y: gt.y, zLo: -halfH, zHi: halfH });
+    }
+  }
+
+  if (insertedItems.length > 0) {
+    const crBack = buildUniformPrismsMesh3D(insertedItems, 0.49, "back");
+    if (crBack.count > 0) {
+      traces.push({
+        type: "mesh3d",
+        x: crBack.x, y: crBack.y, z: crBack.z, i: crBack.i, j: crBack.j, k: crBack.k,
+        color: "#1f242b", opacity: 0.94,
+        lighting: { ambient: 0.55, diffuse: 0.75, specular: 0.35 },
+        name: "Inserted B4C Control Rods", hoverinfo: "name", visible: true,
+      });
+    }
+    const crFront = buildUniformPrismsMesh3D(insertedItems, 0.49, "front");
+    if (crFront.count > 0) {
+      frontIndices.push(traces.length);
+      traces.push({
+        type: "mesh3d",
+        x: crFront.x, y: crFront.y, z: crFront.z, i: crFront.i, j: crFront.j, k: crFront.k,
+        color: "#1f242b", opacity: 0.94,
+        lighting: { ambient: 0.55, diffuse: 0.75, specular: 0.35 },
+        name: "Inserted B4C Control Rods", hoverinfo: "name", visible: !STATE.assyCutaway,
+      });
+    }
+  }
+
+  if (waterGtItems.length > 0) {
+    const wgBack = buildUniformPrismsMesh3D(waterGtItems, 0.46, "back");
+    if (wgBack.count > 0) {
+      traces.push({
+        type: "mesh3d",
+        x: wgBack.x, y: wgBack.y, z: wgBack.z, i: wgBack.i, j: wgBack.j, k: wgBack.k,
+        color: "#26c6da", opacity: 0.38,
+        name: "Water-Filled Guide Tubes", hoverinfo: "name", visible: true,
+      });
+    }
+    const wgFront = buildUniformPrismsMesh3D(waterGtItems, 0.46, "front");
+    if (wgFront.count > 0) {
+      frontIndices.push(traces.length);
+      traces.push({
+        type: "mesh3d",
+        x: wgFront.x, y: wgFront.y, z: wgFront.z, i: wgFront.i, j: wgFront.j, k: wgFront.k,
+        color: "#26c6da", opacity: 0.38,
+        name: "Water-Filled Guide Tubes", hoverinfo: "name", visible: !STATE.assyCutaway,
+      });
+    }
+  }
+
+  // 5. Central instrumentation tube
+  const ct = res.central_tube || { x: 0, y: 0 };
+  const ctMesh = buildUniformPrismsMesh3D([{ x: ct.x, y: ct.y, zLo: -halfH, zHi: halfH }], 0.55, "all");
+  traces.push({
+    type: "mesh3d",
+    x: ctMesh.x, y: ctMesh.y, z: ctMesh.z, i: ctMesh.i, j: ctMesh.j, k: ctMesh.k,
+    color: "#90caf9", opacity: 0.72,
+    name: "Central Instrumentation Tube", hoverinfo: "name", visible: true,
+  });
+
+  // 6. Outer 23.6 cm hexagonal assembly boundary wireframe
+  const wire = buildAssemblyWireframe3D(assyPitch, halfH);
+  traces.push({
+    type: "scatter3d",
+    x: wire.x, y: wire.y, z: wire.z, mode: "lines",
+    line: { color: "rgba(80, 90, 105, 0.55)", width: 2.5 },
+    name: "Assembly Boundary (23.6 cm)", hoverinfo: "skip", visible: true,
+  });
+
+  STATE.assyFrontTraces = frontIndices;
+
+  const layout = {
+    scene: {
+      xaxis: { title: "x (cm)", range: [-14.5, 14.5], backgroundcolor: "#f8fafc" },
+      yaxis: { title: "y (cm)", range: [-14.5, 14.5], backgroundcolor: "#f8fafc" },
+      zaxis: { title: "Active Height z (cm)", range: [-halfH - 10, halfH + 30], backgroundcolor: "#f8fafc" },
+      aspectmode: "manual",
+      aspectratio: { x: 1.0, y: 1.0, z: 1.85 },
+      camera: { eye: { x: 1.48, y: -1.85, z: 0.85 } },
+    },
+    margin: { l: 0, r: 0, t: 6, b: 0 },
+    paper_bgcolor: "#ffffff",
+    showlegend: false,
+  };
+
+  Plotly.newPlot("assy-3d-plot", traces, layout, { responsive: true, displaylogo: false });
+  syncAssemblyCutawayUI();
+}
+
+function setAssemblyCutaway(isCutaway) {
+  STATE.assyCutaway = Boolean(isCutaway);
+  syncAssemblyCutawayUI();
+  const gd = document.getElementById("assy-3d-plot");
+  if (gd && gd.data && STATE.assyFrontTraces.length > 0) {
+    Plotly.restyle(gd, { visible: !STATE.assyCutaway }, STATE.assyFrontTraces);
+  }
+}
+
+function syncAssemblyCutawayUI() {
+  document.getElementById("btn-assy-full").classList.toggle("cut-active", !STATE.assyCutaway);
+  document.getElementById("btn-assy-cut").classList.toggle("cut-active", STATE.assyCutaway);
+  const tag = document.getElementById("assy-hud-mode");
+  tag.textContent = STATE.assyCutaway ? "Cutaway (y >= 0)" : "Full (312 Rods)";
+  tag.classList.toggle("full", !STATE.assyCutaway);
+}
+
+function renderAssembly2DPinMap(res) {
+  const pins = res.pins || [];
+  const gts = res.guide_tubes || [];
+  const ct = res.central_tube || { x: 0, y: 0 };
+  const assyPitch = STATE.defaults?.constants?.assy_pitch ?? 23.6;
+  const rCorner = assyPitch / Math.sqrt(3.0);
+
+  const hexX = [], hexY = [];
+  for (let k = 0; k <= 6; k++) {
+    const a = (k * Math.PI) / 3.0;
+    hexX.push(rCorner * Math.cos(a));
+    hexY.push(rCorner * Math.sin(a));
+  }
+
+  const pVals = pins.map((p) => p.power_2d);
+  const pMin = Math.min(...pVals);
+  const pMax = Math.max(...pVals);
+
+  const traces = [
+    {
+      type: "scatter",
+      mode: "markers",
+      name: "Fuel Pins",
+      x: pins.map((p) => p.x),
+      y: pins.map((p) => p.y),
+      customdata: pins.map((p) => [p.role, p.power_2d]),
+      marker: {
+        symbol: "hexagon2",
+        size: 13.5,
+        color: pVals,
+        colorscale: "Inferno",
+        cmin: Math.max(0, pMin - 0.01),
+        cmax: pMax + 0.01,
+        line: { color: "rgba(255,255,255,0.7)", width: 0.7 },
+        colorbar: { title: "P<sub>i</sub> / P<sub>avg</sub>", thickness: 14, len: 0.85 },
+      },
+      hovertemplate: "x: %{x:.2f} cm, y: %{y:.2f} cm<br>Type: %{customdata[0]}<br>P<sub>i</sub>/P<sub>avg</sub>: %{customdata[1]:.3f}<extra></extra>",
+    },
+  ];
+
+  // Overlay emerald rings on Gd2O3 pins
+  const gdPins = pins.filter((p) => p.role === "F_GD");
+  if (gdPins.length > 0) {
+    traces.push({
+      type: "scatter",
+      mode: "markers",
+      name: "Gd2O3 Pins",
+      x: gdPins.map((p) => p.x),
+      y: gdPins.map((p) => p.y),
+      marker: {
+        symbol: "hexagon2-open",
+        size: 14.5,
+        color: "#10b981",
+        line: { color: "#10b981", width: 2.3 },
+      },
+      hoverinfo: "skip",
+    });
+  }
+
+  // Withdrawn guide tubes
+  const gtOut = gts.filter((g) => !g.inserted);
+  if (gtOut.length > 0) {
+    traces.push({
+      type: "scatter",
+      mode: "markers+text",
+      name: "Withdrawn GT",
+      x: gtOut.map((g) => g.x),
+      y: gtOut.map((g) => g.y),
+      text: gtOut.map((g) => String(g.gt_id)),
+      textfont: { size: 8.5, color: "#0c4a6e" },
+      marker: { symbol: "circle", size: 14, color: "#bae6fd", line: { color: "#0284c7", width: 1.4 } },
+      hovertemplate: "GT #%{text} (Withdrawn Water)<br>(%{x:.2f}, %{y:.2f}) cm<extra></extra>",
+    });
+  }
+
+  // Inserted B4C control rods
+  const gtIn = gts.filter((g) => g.inserted);
+  if (gtIn.length > 0) {
+    traces.push({
+      type: "scatter",
+      mode: "markers+text",
+      name: "Inserted B4C",
+      x: gtIn.map((g) => g.x),
+      y: gtIn.map((g) => g.y),
+      text: gtIn.map((g) => String(g.gt_id)),
+      textfont: { size: 8.5, color: "#ffffff" },
+      marker: { symbol: "circle", size: 14.5, color: "#b91c1c", line: { color: "#1f242b", width: 1.8 } },
+      customdata: gtIn.map((g) => g.z_tip),
+      hovertemplate: "GT #%{text} (Inserted B4C, z_tip=%{customdata:.1f} cm)<br>(%{x:.2f}, %{y:.2f}) cm<extra></extra>",
+    });
+  }
+
+  // Central tube
+  traces.push({
+    type: "scatter",
+    mode: "markers",
+    name: "Central Tube",
+    x: [ct.x],
+    y: [ct.y],
+    marker: { symbol: "circle", size: 14, color: "#e2e8f0", line: { color: "#334155", width: 1.6 } },
+    hovertemplate: "Central Instrumentation Tube (0, 0)<extra></extra>",
+  });
+
+  // Outer hex border
+  traces.push({
+    type: "scatter",
+    mode: "lines",
+    name: "Hex Boundary",
+    x: hexX,
+    y: hexY,
+    line: { color: "#0f172a", width: 2.0 },
+    hoverinfo: "skip",
+    showlegend: false,
+  });
+
+  document.getElementById("assy-2d-title").innerHTML =
+    `2D Hexagonal Pin-by-Pin Power Map (F<sub>pin</sub> = ${fmtNum(res.f_pin, 3)})`;
+
+  const layout = {
+    xaxis: { title: "x (cm)", range: [-14.4, 14.4], zeroline: false, gridcolor: "#f1f5f9" },
+    yaxis: { title: "y (cm)", range: [-13.2, 13.2], scaleanchor: "x", scaleratio: 1, zeroline: false, gridcolor: "#f1f5f9" },
+    margin: { l: 48, r: 16, t: 10, b: 44 },
+    paper_bgcolor: "#ffffff",
+    plot_bgcolor: "#ffffff",
+    legend: { orientation: "h", x: 0.5, xanchor: "center", y: -0.16, font: { size: 10.5 } },
+  };
+  Plotly.newPlot("assy-2d-plot", traces, layout, { responsive: true, displaylogo: false });
+}
+
+function renderAssemblyAxialProfile(res) {
+  const z = res.z_centers || [];
+  const p = res.axial_power || [];
+  const s = res.axial_power_std || z.map(() => 0);
+  const zEdges = res.z_edges || [];
+  const halfH = zEdges.length ? Math.abs(zEdges[zEdges.length - 1]) : 186.5;
+
+  const pHi = p.map((v, i) => v + (s[i] || 0));
+  const pLo = p.map((v, i) => Math.max(0, v - (s[i] || 0)));
+  const maxP = Math.max(1.6, ...pHi) * 1.12;
+
+  const traces = [
+    {
+      type: "scatter",
+      mode: "lines",
+      x: [...pHi, ...pLo.slice().reverse()],
+      y: [...z, ...z.slice().reverse()],
+      fill: "toself",
+      fillcolor: "rgba(30, 58, 138, 0.16)",
+      line: { width: 0 },
+      name: "±1σ Uncertainty",
+      hoverinfo: "skip",
+    },
+    {
+      type: "scatter",
+      mode: "lines+markers",
+      x: p,
+      y: z,
+      line: { color: "#1e3a8a", width: 2.5 },
+      marker: { size: 6, color: "#1e3a8a" },
+      name: `P(z)/P_avg (AO = ${fmtSigned(res.axial_offset_pct, 2)}%)`,
+      customdata: s,
+      hovertemplate: "z: %{y:.1f} cm<br>P/P_avg: %{x:.3f} ± %{customdata:.3f}<extra></extra>",
+    },
+  ];
+
+  const shapes = [
+    {
+      type: "line", x0: 1.0, x1: 1.0, y0: -halfH, y1: halfH,
+      line: { color: "#94a3b8", width: 1.2, dash: "dot" },
+    },
+  ];
+  const annotations = [];
+
+  const insertedGts = (res.guide_tubes || []).filter((g) => g.inserted);
+  const insPct = Number(res.params?.rod_insertion_pct || 0);
+  if (insertedGts.length > 0 && insPct > 0) {
+    const zTip = Number(insertedGts[0].z_tip);
+    shapes.push({
+      type: "rect", x0: 0, x1: maxP, y0: zTip, y1: halfH,
+      fillcolor: "rgba(185, 28, 28, 0.07)", line: { width: 0 },
+    });
+    shapes.push({
+      type: "line", x0: 0, x1: maxP, y0: zTip, y1: zTip,
+      line: { color: "#b91c1c", width: 1.8, dash: "dash" },
+    });
+    annotations.push({
+      x: maxP * 0.97, y: zTip + 8,
+      xanchor: "right", yanchor: "bottom",
+      text: `B4C Rod Tip (${insertedGts.length} rods, z = ${fmtSigned(zTip, 1)} cm)`,
+      showarrow: false,
+      font: { size: 10.5, color: "#991b1b" },
+      bgcolor: "rgba(255,255,255,0.85)",
+    });
+  }
+
+  document.getElementById("assy-ax-title").innerHTML =
+    `1D Axial Power Profile (AO = ${fmtSigned(res.axial_offset_pct, 2)}%)`;
+
+  const layout = {
+    xaxis: { title: "Normalized Axial Power P(z) / P_avg", range: [0, maxP], gridcolor: "#f1f5f9" },
+    yaxis: { title: "Axial Elevation z (cm)", range: [-halfH - 8, halfH + 8], gridcolor: "#f1f5f9" },
+    shapes,
+    annotations,
+    margin: { l: 58, r: 18, t: 10, b: 44 },
+    paper_bgcolor: "#ffffff",
+    plot_bgcolor: "#ffffff",
+    legend: { orientation: "h", x: 0.5, xanchor: "center", y: -0.16, font: { size: 10.5 } },
+  };
+  Plotly.newPlot("assy-ax-plot", traces, layout, { responsive: true, displaylogo: false });
+}
+
+/* ============================================================================
+ * TAB 2 RENDERING: UNIFIED FULL-CORE 3D SNAPSHOT + 3D TIME EVOLUTION
+ * ========================================================================== */
+function buildCoreNuclideCheckboxes() {
+  const host = document.getElementById("core-nuc-checks");
+  if (!host) return;
+  host.innerHTML = Object.entries(NUCLIDE_META).map(([key, meta]) => {
+    const checked = STATE.coreNuclideEnabled[key] ? "checked" : "";
+    return (
+      `<label class="nuc-pill">` +
+      `<input type="checkbox" id="core-nuc-cb-${key}" ${checked} onchange="toggleCoreNuclide('${key}', this.checked)" />` +
+      `<span class="nuc-swatch" style="background:${meta.color};"></span>` +
+      `<span>${meta.label}</span>` +
+      `</label>`
+    );
+  }).join("");
+}
+
+function toggleCoreNuclide(key, enabled) {
+  STATE.coreNuclideEnabled[key] = Boolean(enabled);
+  renderCoreNuclideChart();
+}
+
+function selectCoreNuclideGroup(group) {
+  const sets = {
+    actinides: new Set(["U235", "Pu239", "Pu240"]),
+    poisons: new Set(["Gd155", "Gd157", "Xe135", "Sm149"]),
+    all: new Set(Object.keys(NUCLIDE_META)),
+  };
+  const chosen = sets[group] || sets.all;
+  for (const key of Object.keys(NUCLIDE_META)) {
+    STATE.coreNuclideEnabled[key] = chosen.has(key);
+    const cb = document.getElementById("core-nuc-cb-" + key);
+    if (cb) cb.checked = chosen.has(key);
+  }
+  renderCoreNuclideChart();
+}
+
+function setCoreDeplXAxis(mode) {
+  STATE.coreDeplXAxis = mode === "days" ? "days" : "burnup";
+  document.getElementById("btn-core-x-bu").classList.toggle("active", STATE.coreDeplXAxis === "burnup");
+  document.getElementById("btn-core-x-days").classList.toggle("active", STATE.coreDeplXAxis === "days");
+  renderCoreEvolutionCharts();
+}
+
+function detectCoreHexOrientation(assemblies) {
+  // Auto-detect assembly pitch and nearest-neighbor angle so Voronoi hexagons fit cleanly
+  // regardless of whether the core uses HexLattice orientation='x' or 'y'.
+  if (!assemblies || assemblies.length === 0) {
+    return { pitch: 23.6, vertexAngleOffset: 0.0, hexRadius: (23.6 / Math.sqrt(3.0)) * 0.94 };
+  }
+  const center = assemblies.find((a) => Math.hypot(a.x, a.y) < 1.0) || assemblies[0];
+  let bestDist = Infinity;
+  let bestAngle = 0.0;
+  for (const a of assemblies) {
+    if (a === center) continue;
+    const dx = a.x - center.x;
+    const dy = a.y - center.y;
+    const d = Math.hypot(dx, dy);
+    if (d > 1.0 && d < bestDist) {
+      bestDist = d;
+      bestAngle = Math.atan2(dy, dx);
+    }
+  }
+  if (!Number.isFinite(bestDist)) {
+    bestDist = 23.6;
+    bestAngle = 0.0;
+  }
+  return {
+    pitch: bestDist,
+    // Voronoi hexagon vertices are shifted 30 deg from nearest-neighbor direction
+    vertexAngleOffset: bestAngle + Math.PI / 6.0,
+    hexRadius: (bestDist / Math.sqrt(3.0)) * 0.94,
+  };
+}
+
+function buildCoreAssembliesMesh3D(assemblies, zEdges, hexRadius, angleOffset, halfFilter) {
+  const nSides = 6;
+  const cosA = [], sinA = [];
+  for (let s = 0; s < nSides; s++) {
+    const a = angleOffset + (2.0 * Math.PI * s) / nSides;
+    cosA.push(Math.cos(a));
+    sinA.push(Math.sin(a));
+  }
+
+  const nZ = zEdges.length;
+  const xs = [], ys = [], zs = [], vals = [];
+  const ii = [], jj = [], kk = [];
+  let vOff = 0;
+  let count = 0;
+
+  for (const a of assemblies) {
+    if (halfFilter === "back" && a.y < -0.1) continue;
+    if (halfFilter === "front" && a.y >= -0.1) continue;
+    count++;
+
+    const pCell = a.power_z || [];
+    const pNode = new Array(nZ);
+    pNode[0] = pCell[0] ?? 0;
+    pNode[nZ - 1] = pCell[pCell.length - 1] ?? 0;
+    for (let iz = 1; iz < nZ - 1; iz++) {
+      pNode[iz] = 0.5 * ((pCell[iz - 1] ?? 0) + (pCell[iz] ?? 0));
+    }
+
+    for (let iz = 0; iz < nZ; iz++) {
+      const zv = Math.round(zEdges[iz] * 10) / 10;
+      const pv = Math.round(pNode[iz] * 1000) / 1000;
+      for (let s = 0; s < nSides; s++) {
+        xs.push(Math.round((a.x + hexRadius * cosA[s]) * 10) / 10);
+        ys.push(Math.round((a.y + hexRadius * sinA[s]) * 10) / 10);
+        zs.push(zv);
+        vals.push(pv);
+      }
+    }
+
+    // Side faces
+    for (let iz = 0; iz < nZ - 1; iz++) {
+      const b0 = vOff + iz * nSides;
+      const b1 = vOff + (iz + 1) * nSides;
+      for (let s = 0; s < nSides; s++) {
+        const sn = (s + 1) % nSides;
+        ii.push(b0 + s, b0 + s);
+        jj.push(b0 + sn, b1 + sn);
+        kk.push(b1 + sn, b1 + s);
+      }
+    }
+
+    // Top & bottom hex caps so assemblies look solid from above
+    const cBot = vOff + nZ * nSides;
+    const cTop = cBot + 1;
+    xs.push(Math.round(a.x * 10) / 10, Math.round(a.x * 10) / 10);
+    ys.push(Math.round(a.y * 10) / 10, Math.round(a.y * 10) / 10);
+    zs.push(Math.round(zEdges[0] * 10) / 10, Math.round(zEdges[nZ - 1] * 10) / 10);
+    vals.push(Math.round(pNode[0] * 1000) / 1000, Math.round(pNode[nZ - 1] * 1000) / 1000);
+    const topBase = vOff + (nZ - 1) * nSides;
+    for (let s = 0; s < nSides; s++) {
+      const sn = (s + 1) % nSides;
+      ii.push(cBot, cTop);
+      jj.push(vOff + sn, topBase + s);
+      kk.push(vOff + s, topBase + sn);
+    }
+
+    vOff += nZ * nSides + 2;
+  }
+
+  return { x: xs, y: ys, z: zs, intensity: vals, i: ii, j: jj, k: kk, count };
+}
+
+function buildCylinderWireframe3D(radius, zLo, zHi, nSeg = 48, nStaves = 12, includeMid = true) {
+  const lx = [], ly = [], lz = [];
+  const zLevels = includeMid ? [zLo, 0.0, zHi] : [zLo, zHi];
+  for (const zv of zLevels) {
+    for (let k = 0; k <= nSeg; k++) {
+      const a = (2.0 * Math.PI * k) / nSeg;
+      lx.push(Math.round(radius * Math.cos(a) * 10) / 10);
+      ly.push(Math.round(radius * Math.sin(a) * 10) / 10);
+      lz.push(zv);
+    }
+    lx.push(null); ly.push(null); lz.push(null);
+  }
+  for (let k = 0; k < nStaves; k++) {
+    const a = (2.0 * Math.PI * k) / nStaves;
+    const x = Math.round(radius * Math.cos(a) * 10) / 10;
+    const y = Math.round(radius * Math.sin(a) * 10) / 10;
+    lx.push(x, x, null);
+    ly.push(y, y, null);
+    lz.push(zLo, zHi, null);
+  }
+  return { x: lx, y: ly, z: lz };
+}
+
+function computeCoreDeltaRho(view) {
+  const baseline = getSelectedCoreBaselineRun();
+  if (baseline && baseline.summary && Number.isFinite(Number(baseline.summary.rho_pcm)) && Number.isFinite(Number(view.rho_pcm))) {
+    const drho = Number(view.rho_pcm) - Number(baseline.summary.rho_pcm);
+    const viewStd = Number.isFinite(Number(view.rho_std_pcm))
+      ? Number(view.rho_std_pcm)
+      : (view.k_eff && view.k_std ? (Number(view.k_std) / (Number(view.k_eff) ** 2)) * 1e5 : 0);
+    const std = Math.hypot(viewStd, Number(baseline.summary.rho_std_pcm || 0));
+    return {
+      val: drho,
+      std,
+      label: `vs ${baseline.label}`,
+      display: `${fmtSigned(drho, 0)} ± ${fmtNum(std, 0)} pcm`,
+    };
+  }
+  if (view.delta_rho_pcm !== null && view.delta_rho_pcm !== undefined && Number.isFinite(Number(view.delta_rho_pcm))) {
+    return {
+      val: Number(view.delta_rho_pcm),
+      std: null,
+      label: "vs run reference baseline",
+      display: `${fmtSigned(view.delta_rho_pcm, 0)} pcm`,
+    };
+  }
+  return null;
+}
+
+function buildCoreDepletionSnapshotView(deplRes, stepIdx) {
+  const snaps = deplRes?.step_snapshots || [];
+  if (snaps.length === 0) return null;
+  const idx = Math.max(0, Math.min(snaps.length - 1, Number(stepIdx) || 0));
+  const snap = snaps[idx] || {};
+  const kEff = snap.k_eff ?? deplRes.k_eff?.[idx] ?? null;
+  const kStd = snap.k_std ?? deplRes.k_std?.[idx] ?? 0;
+  const rhoPcm = snap.rho_pcm ?? deplRes.rho_pcm?.[idx] ?? (kEff ? ((kEff - 1.0) / kEff) * 1e5 : null);
+  const rhoStd = snap.rho_std_pcm ?? (kEff && kStd ? (kStd / (kEff * kEff)) * 1e5 : 0);
+  const day = snap.day ?? deplRes.days?.[idx] ?? 0;
+  const burnup = snap.burnup_gwd_tu ?? deplRes.burnup_gwd_tu?.[idx] ?? 0;
+
+  return {
+    kind: "fullcore_depletion_step",
+    step_index: idx,
+    n_total_steps: snaps.length,
+    day,
+    burnup_gwd_tu: burnup,
+    params: deplRes.params || {},
+    k_eff: kEff,
+    k_std: kStd,
+    rho_pcm: rhoPcm,
+    rho_std_pcm: rhoStd,
+    delta_rho_pcm: snap.delta_rho_pcm ?? null,
+    leakage_pct: snap.leakage_pct ?? deplRes.leakage_pct?.[idx] ?? null,
+    kq_max: snap.kq_max ?? deplRes.kq_max?.[idx] ?? null,
+    fq_core_3d: snap.fq_core_3d ?? null,
+    axial_offset_pct: snap.axial_offset_pct ?? deplRes.axial_offset_pct?.[idx] ?? null,
+    n_axial: deplRes.n_axial || (snap.axial_power ? snap.axial_power.length : 12),
+    z_edges: snap.z_edges || deplRes.z_edges || [],
+    z_centers: snap.z_centers || deplRes.z_centers || [],
+    axial_power: snap.axial_power || [],
+    axial_power_std: snap.axial_power_std || [],
+    assemblies: snap.assemblies || [],
+    baffle_inner_r_cm: snap.baffle_inner_r_cm ?? deplRes.baffle_inner_r_cm ?? 168.0,
+    baffle_outer_r_cm: snap.baffle_outer_r_cm ?? deplRes.baffle_outer_r_cm ?? 174.0,
+    reflector_outer_r_cm: snap.reflector_outer_r_cm ?? deplRes.reflector_outer_r_cm ?? 199.0,
+    safety_checks: snap.safety_checks || deplRes.safety_checks || [],
+  };
+}
+
+function renderCoreTabResult(res) {
+  if (!res) return;
+  stopCorePlayback();
+  STATE.core3dRevision += 1;
+
+  if (res.kind === "fullcore_depletion") {
+    renderFullCoreDepletionResult(res);
+  } else if (res.kind === "depletion") {
+    renderLegacyDepletionInCoreTab(res);
+  } else {
+    renderFullCoreStaticResult(res);
+  }
+}
+
+function renderFullCoreStaticResult(res) {
+  STATE.coreDeplCmax3D = null;
+  STATE.coreDeplCrange2D = null;
+
+  document.getElementById("core-scrubber-card").classList.remove("visible");
+  document.getElementById("core-depletion-section").classList.remove("visible");
+  document.getElementById("core-snapshot-note").style.display = "flex";
+
+  renderFullCoreSnapshot(res, false);
+}
+
+function renderFullCoreDepletionResult(res) {
+  const snaps = res.step_snapshots || [];
+  const days = res.days || [];
+
+  // Compute unified color ranges across all depletion steps so animation stays comparable
+  let max3D = 1.6;
+  let min2D = Infinity;
+  let max2D = -Infinity;
+  for (const s of snaps) {
+    for (const a of (s.assemblies || [])) {
+      if (Number.isFinite(Number(a.power_2d))) {
+        if (a.power_2d < min2D) min2D = a.power_2d;
+        if (a.power_2d > max2D) max2D = a.power_2d;
+      }
+      for (const v of (a.power_z || [])) {
+        if (v > max3D) max3D = v;
+      }
+    }
+  }
+  STATE.coreDeplCmax3D = max3D;
+  STATE.coreDeplCrange2D = Number.isFinite(min2D) && Number.isFinite(max2D)
+    ? { cmin: Math.max(0, min2D - 0.02), cmax: max2D + 0.02 }
+    : null;
+
+  // Show scrubber & depletion section; hide snapshot note
+  document.getElementById("core-snapshot-note").style.display = "none";
+  document.getElementById("core-depletion-section").classList.add("visible");
+
+  const scrubberCard = document.getElementById("core-scrubber-card");
+  if (snaps.length > 0) {
+    scrubberCard.classList.add("visible");
+    const slider = document.getElementById("core-step-slider");
+    slider.min = "0";
+    slider.max = String(Math.max(0, snaps.length - 1));
+    slider.value = "0";
+
+    const chipsHost = document.getElementById("core-step-chips");
+    chipsHost.innerHTML = snaps.map((s, idx) => {
+      const d = s.day ?? days[idx] ?? idx;
+      let label = `Day ${fmtNum(d, Number.isInteger(Number(d)) ? 0 : 1)}`;
+      if (idx === 0) label = `Day ${fmtNum(d, 0)} (BOC)`;
+      else if (idx === 1 && Math.abs(Number(d) - 3.0) < 0.6) label = `Day ${fmtNum(d, 0)} (Xe)`;
+      else if (idx === snaps.length - 1) label = `Day ${fmtNum(d, 0)} (EOC)`;
+      return `<button type="button" class="step-chip${idx === 0 ? " active" : ""}" id="core-chip-${idx}" onclick="selectCoreDepletionStep(${idx}, true)">${escHtml(label)}</button>`;
+    }).join("");
+  } else {
+    scrubberCard.classList.remove("visible");
+  }
+
+  populateCoreNuclideZones(res);
+  renderCoreCycleSummaryStrip(res);
+
+  STATE.coreDepletionStep = 0;
+  if (snaps.length > 0) {
+    selectCoreDepletionStep(0, false);
+  } else {
+    renderCoreEvolutionCharts();
+  }
+}
+
+function renderLegacyDepletionInCoreTab(res) {
+  STATE.coreDeplCmax3D = null;
+  STATE.coreDeplCrange2D = null;
+  document.getElementById("core-scrubber-card").classList.remove("visible");
+  document.getElementById("core-snapshot-note").style.display = "none";
+  document.getElementById("core-depletion-section").classList.add("visible");
+
+  renderSafetyStrip("core-safety-strip", [
+    {
+      name: "Legacy Assembly Depletion Loaded",
+      display: `BOC k=${fmtNum(res.cycle_summary?.boc_k, 4)} → EOC k=${fmtNum(res.cycle_summary?.eoc_k, 4)}`,
+      limit: "2D assembly burnup run (scroll below for evolution curves)",
+      status: "INFO",
+      note: "Loaded from legacy single-assembly burnup run; run 3D Time Evolution for 163-assembly 3D playback.",
+    },
+  ]);
+
+  populateCoreNuclideZones(res);
+  renderCoreCycleSummaryStrip(res);
+  STATE.coreDepletionStep = 0;
+  renderCoreEvolutionCharts();
+}
+
+function populateCoreNuclideZones(res) {
+  const sel = document.getElementById("core-nuc-zone");
+  if (!sel) return;
+  const prev = sel.value;
+  const byZone = res.nuclides_by_zone || {};
+  const preferredOrder = [
+    "Core Average",
+    "Zone 1 (Inner)",
+    "Zone 2 (Middle)",
+    "Zone 3 (Outer UO2)",
+    "Zone 3 (Outer Gd)",
+  ];
+  const rawKeys = Object.keys(byZone);
+  const ordered = [];
+  for (const k of preferredOrder) {
+    if (rawKeys.includes(k)) ordered.push(k);
+  }
+  for (const k of rawKeys) {
+    if (!ordered.includes(k)) ordered.push(k);
+  }
+  if (ordered.length === 0) {
+    ordered.push("Core Average");
+  }
+
+  sel.innerHTML = ordered
+    .map((k) => `<option value="${escHtml(k)}">${escHtml(k)}</option>`)
+    .join("");
+  if (prev && ordered.includes(prev)) {
+    sel.value = prev;
+  }
+}
+
+function renderCoreCycleSummaryStrip(res) {
+  const cs = res.cycle_summary || {};
+  const isLegacy = res.kind === "depletion";
+  const kName = isLegacy ? "k_inf" : "k_eff";
+  const bocLeak = cs.boc_leakage_pct ?? res.leakage_pct?.[0] ?? null;
+  const eocLeak = cs.eoc_leakage_pct ?? (Array.isArray(res.leakage_pct) && res.leakage_pct.length ? res.leakage_pct[res.leakage_pct.length - 1] : null);
+
+  const cards = [
+    {
+      name: `BOC ${kName}`,
+      display: fmtNum(cs.boc_k, 5),
+      limit: isLegacy
+        ? `Day 0 · ${fmtNum(res.params?.inner_enrichment_wt, 1)}%`
+        : `Day 0 · ${fmtNum(res.params?.enr_zone1_wt, 1)}/${fmtNum(res.params?.enr_zone2_wt, 1)}/${fmtNum(res.params?.enr_zone3_wt, 1)}%`,
+      status: "INFO",
+      note: "Beginning-of-cycle fresh-core multiplication factor before Xe-135 equilibrium.",
+    },
+    {
+      name: "Xe-135 Equil. Drop",
+      display: `${fmtSigned(cs.xe_eq_drop_pcm, 0)} pcm`,
+      limit: "Day 0 → Day 3 equilibrium poisoning",
+      status: "INFO",
+      note: "Reactivity drop as fission product Xe-135 reaches equilibrium (~72 h).",
+    },
+    {
+      name: "Critical Cycle",
+      display: cs.critical_days_efpd != null
+        ? `${fmtNum(cs.critical_days_efpd, 0)} EFPD · ${fmtNum(cs.critical_burnup_gwd_tu, 1)} GWd/tU`
+        : "Exceeds window",
+      limit: `Crossing point ${kName} = 1.000`,
+      status: cs.critical_days_efpd != null ? "OK" : "WARNING",
+      note: "Interpolated critical cycle length (EFPD) and average discharge burnup.",
+    },
+    {
+      name: "Gd-157 Burnout Day",
+      display: cs.gd157_depleted_day != null
+        ? `Day ${fmtNum(cs.gd157_depleted_day, 0)}`
+        : ((Number(res.params?.n_gd_outer || res.params?.n_gd_pins || 0) > 0 && Number(res.params?.gd_wt_pct ?? 5) > 0)
+            ? `> ${fmtNum((res.days || []).slice(-1)[0], 0)} d (active)`
+            : "No Gd loaded"),
+      limit: "Gd-157 < 10% of BOC inventory",
+      status: "INFO",
+      note: "Burnable absorber depletion timing controlling mid-cycle reactivity swing.",
+    },
+  ];
+
+  if (bocLeak != null && eocLeak != null) {
+    cards.push({
+      name: "BOC → EOC Leakage",
+      display: `${fmtNum(bocLeak, 2)}% → ${fmtNum(eocLeak, 2)}%`,
+      limit: "Finite 3D baffle + reflector escape",
+      status: "INFO",
+      note: "Evolution of total core neutron leakage as power shifts radially with burnup.",
+    });
+  }
+
+  cards.push({
+    name: `EOC ${kName}`,
+    display: fmtNum(cs.eoc_k, 5),
+    limit: `End of ${fmtNum(res.params?.cycle_days, 0)} EFPD cycle`,
+    status: Number(cs.eoc_k) >= 0.95 ? "OK" : "WARNING",
+    note: "End-of-cycle multiplication factor.",
+  });
+
+  renderSafetyStrip("core-cycle-summary-strip", cards);
+}
+
+function selectCoreDepletionStep(stepIdx, preserveCamera = true) {
+  const res = STATE.results.fullcore;
+  if (!res || res.kind !== "fullcore_depletion") return;
+  const snaps = res.step_snapshots || [];
+  if (snaps.length === 0) return;
+
+  const idx = Math.max(0, Math.min(snaps.length - 1, Number(stepIdx) || 0));
+  STATE.coreDepletionStep = idx;
+
+  const slider = document.getElementById("core-step-slider");
+  if (slider) slider.value = String(idx);
+
+  for (let i = 0; i < snaps.length; i++) {
+    const chip = document.getElementById("core-chip-" + i);
+    if (chip) chip.classList.toggle("active", i === idx);
+  }
+
+  const view = buildCoreDepletionSnapshotView(res, idx);
+  if (!view) return;
+
+  const summaryPill = document.getElementById("core-step-summary");
+  if (summaryPill) {
+    summaryPill.textContent =
+      `Day ${fmtNum(view.day, 1)} | ${fmtNum(view.burnup_gwd_tu, 2)} GWd/tU | ` +
+      `k_eff = ${fmtNum(view.k_eff, 4)} | K_q = ${fmtNum(view.kq_max, 2)} | Leak = ${fmtNum(view.leakage_pct, 2)}%`;
+  }
+
+  renderFullCoreSnapshot(view, preserveCamera);
+  renderCoreEvolutionCharts();
+}
+
+function toggleCorePlayback() {
+  if (STATE.corePlayTimer) {
+    stopCorePlayback();
+    return;
+  }
+  const res = STATE.results.fullcore;
+  const snaps = res?.step_snapshots || [];
+  if (!res || res.kind !== "fullcore_depletion" || snaps.length <= 1) return;
+
+  const btn = document.getElementById("btn-core-play");
+  if (btn) {
+    btn.innerHTML = "&#10074;&#10074; Pause";
+    btn.classList.add("playing");
+  }
+  STATE.corePlayTimer = setInterval(() => {
+    const curRes = STATE.results.fullcore;
+    const curSnaps = curRes?.step_snapshots || [];
+    if (!curRes || curRes.kind !== "fullcore_depletion" || curSnaps.length <= 1) {
+      stopCorePlayback();
+      return;
+    }
+    const next = (STATE.coreDepletionStep + 1) % curSnaps.length;
+    selectCoreDepletionStep(next, true);
+  }, 1200);
+}
+
+function stopCorePlayback() {
+  if (STATE.corePlayTimer) {
+    clearInterval(STATE.corePlayTimer);
+    STATE.corePlayTimer = null;
+  }
+  const btn = document.getElementById("btn-core-play");
+  if (btn) {
+    btn.innerHTML = "&#9654; Play";
+    btn.classList.remove("playing");
+  }
+}
+
+function renderFullCoreSafetyAndHud(res) {
+  const drho = computeCoreDeltaRho(res);
+  const extra = [];
+  if (drho) {
+    extra.push({
+      name: "Reactivity Worth (Δρ)",
+      display: drho.display,
+      limit: drho.label,
+      status: "INFO",
+      note: "Full-core reactivity difference relative to selected baseline run in pcm (10^-5).",
+    });
+  }
+  renderSafetyStrip("core-safety-strip", res.safety_checks || [], extra);
+
+  const nRodded = (res.assemblies || []).filter((a) => a.rodded && Number(a.insertion_pct) > 0).length;
+  const insPct = Number(res.params?.bank_insertion_pct || 0);
+  const titleTag = res.kind === "fullcore_depletion_step"
+    ? `DAY ${fmtNum(res.day, 0)} (${fmtNum(res.burnup_gwd_tu, 1)} GWd/tU)`
+    : (nRodded > 0 ? `${nRodded} CLUST @ ${insPct.toFixed(0)}%` : "163-CORE ARO");
+
+  document.getElementById("core-hud-title").textContent = titleTag;
+  document.getElementById("core-hud-keff").textContent = `${fmtNum(res.k_eff, 5)} ± ${fmtNum(res.k_std, 5)}`;
+  document.getElementById("core-hud-drho").textContent = drho ? drho.display : "No baseline";
+  document.getElementById("core-hud-kq").textContent = fmtNum(res.kq_max, 3);
+  document.getElementById("core-hud-fq").textContent = fmtNum(res.fq_core_3d, 3);
+  document.getElementById("core-hud-ao").textContent = `${fmtSigned(res.axial_offset_pct, 2)}%`;
+  document.getElementById("core-hud-leak").textContent = `${fmtNum(res.leakage_pct, 2)}%`;
+  document.getElementById("core-hud-radii").textContent =
+    `${fmtNum(res.baffle_outer_r_cm, 0)} / ${fmtNum(res.reflector_outer_r_cm, 0)} cm`;
+
+  document.getElementById("core-leg-banks").textContent =
+    nRodded > 0 ? `${nRodded} Inserted Control Clusters (${insPct.toFixed(0)}%)` : "All Control Clusters Withdrawn (ARO)";
+}
+
+function renderFullCoreSnapshot(res, preserveCamera = false) {
+  document.getElementById("core-3d-empty").classList.add("hidden");
+  document.getElementById("core-2d-empty").classList.add("hidden");
+  document.getElementById("core-ax-empty").classList.add("hidden");
+  document.getElementById("core-hud").classList.add("visible");
+
+  if (res.kind === "fullcore_depletion_step") {
+    document.getElementById("core-3d-title").innerHTML =
+      `3D VVER-1200 Core (163 Assemblies) &mdash; Day ${fmtNum(res.day, 1)} (${fmtNum(res.burnup_gwd_tu, 2)} GWd/tU)`;
+  } else {
+    document.getElementById("core-3d-title").innerHTML =
+      `3D VVER-1200 Full 163-Assembly Core &amp; Steel Baffle`;
+  }
+
+  renderFullCoreSafetyAndHud(res);
+  renderFullCore3D(res, preserveCamera);
+  renderFullCore2DMap(res);
+  renderFullCoreAxialProfile(res);
+}
+
+function renderFullCore3D(res, preserveCamera = false) {
+  const assemblies = res.assemblies || [];
+  const zEdges = res.z_edges || [];
+  const halfH = zEdges.length ? Math.abs(zEdges[zEdges.length - 1]) : 186.5;
+  const activeH = 2.0 * halfH;
+  const hexGeom = detectCoreHexOrientation(assemblies);
+
+  let cmax = STATE.coreDeplCmax3D || 1.6;
+  if (!STATE.coreDeplCmax3D) {
+    for (const a of assemblies) {
+      for (const v of (a.power_z || [])) {
+        if (v > cmax) cmax = v;
+      }
+    }
+  }
+
+  // Capture current user camera angle when scrubbing across time steps
+  let activeCamera = { eye: { x: 1.55, y: -1.85, z: 0.92 }, center: { x: 0, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 } };
+  const gd = document.getElementById("core-3d-plot");
+  if (preserveCamera && gd && gd._fullLayout?.scene?.camera) {
+    const c = gd._fullLayout.scene.camera;
+    activeCamera = {
+      eye: c.eye ? { ...c.eye } : activeCamera.eye,
+      center: c.center ? { ...c.center } : activeCamera.center,
+      up: c.up ? { ...c.up } : activeCamera.up,
+    };
+  }
+
+  const traces = [];
+  const frontIndices = [];
+
+  // 1. Core Assemblies BACK (y >= -0.1) — owns colorbar
+  const cBack = buildCoreAssembliesMesh3D(assemblies, zEdges, hexGeom.hexRadius, hexGeom.vertexAngleOffset, "back");
+  if (cBack.count > 0) {
+    traces.push({
+      type: "mesh3d",
+      x: cBack.x, y: cBack.y, z: cBack.z, i: cBack.i, j: cBack.j, k: cBack.k,
+      intensity: cBack.intensity,
+      colorscale: "Inferno", cmin: 0, cmax, showscale: true,
+      colorbar: {
+        title: { text: "Assembly 3D Power<br>P / P<sub>avg</sub>", font: { size: 11.5 } },
+        thickness: 16, len: 0.76, x: 0.98,
+      },
+      lighting: { ambient: 0.65, diffuse: 0.68, specular: 0.18, roughness: 0.75 },
+      flatshading: false,
+      name: "Core Assemblies (Back)",
+      hovertemplate: "x: %{x:.1f} cm<br>y: %{y:.1f} cm<br>z: %{z:.1f} cm<br>P/P_avg: %{intensity:.2f}<extra>Fuel Assembly</extra>",
+      visible: true,
+    });
+  }
+
+  // 2. Core Assemblies FRONT (y < -0.1) — toggled by Cutaway
+  const cFront = buildCoreAssembliesMesh3D(assemblies, zEdges, hexGeom.hexRadius, hexGeom.vertexAngleOffset, "front");
+  if (cFront.count > 0) {
+    frontIndices.push(traces.length);
+    traces.push({
+      type: "mesh3d",
+      x: cFront.x, y: cFront.y, z: cFront.z, i: cFront.i, j: cFront.j, k: cFront.k,
+      intensity: cFront.intensity,
+      colorscale: "Inferno", cmin: 0, cmax, showscale: false,
+      lighting: { ambient: 0.65, diffuse: 0.68, specular: 0.18, roughness: 0.75 },
+      flatshading: false,
+      name: "Core Assemblies (Front)",
+      hovertemplate: "x: %{x:.1f} cm<br>y: %{y:.1f} cm<br>z: %{z:.1f} cm<br>P/P_avg: %{intensity:.2f}<extra>Fuel Assembly</extra>",
+      visible: !STATE.coreCutaway,
+    });
+  }
+
+  // 3. Control cluster B4C shafts protruding above rodded assemblies
+  const rodShafts = assemblies
+    .filter((a) => a.rodded && Number(a.insertion_pct) > 0)
+    .map((a) => ({
+      x: a.x,
+      y: a.y,
+      zLo: halfH - (Number(a.insertion_pct) / 100.0) * activeH,
+      zHi: halfH + 34.0,
+    }));
+
+  if (rodShafts.length > 0) {
+    const rBack = buildUniformPrismsMesh3D(rodShafts, 3.6, "back", 0.0, -0.1);
+    if (rBack.count > 0) {
+      traces.push({
+        type: "mesh3d",
+        x: rBack.x, y: rBack.y, z: rBack.z, i: rBack.i, j: rBack.j, k: rBack.k,
+        color: "#1f242b", opacity: 0.92, name: "Inserted Control Clusters", hoverinfo: "name", visible: true,
+      });
+    }
+    const rFront = buildUniformPrismsMesh3D(rodShafts, 3.6, "front", 0.0, -0.1);
+    if (rFront.count > 0) {
+      frontIndices.push(traces.length);
+      traces.push({
+        type: "mesh3d",
+        x: rFront.x, y: rFront.y, z: rFront.z, i: rFront.i, j: rFront.j, k: rFront.k,
+        color: "#1f242b", opacity: 0.92, name: "Inserted Control Clusters", hoverinfo: "name", visible: !STATE.coreCutaway,
+      });
+    }
+  }
+
+  // 4. Stainless Steel Baffle & Water Reflector Wireframes
+  const rBafIn = Number(res.baffle_inner_r_cm || 168.0);
+  const rBafOut = Number(res.baffle_outer_r_cm || 174.0);
+  const rRefl = Number(res.reflector_outer_r_cm || 199.0);
+
+  const bafWire = buildCylinderWireframe3D(rBafOut, -halfH, halfH, 54, 12, true);
+  traces.push({
+    type: "scatter3d",
+    x: bafWire.x, y: bafWire.y, z: bafWire.z, mode: "lines",
+    line: { color: "rgba(71, 85, 105, 0.72)", width: 2.8 },
+    name: `SS304 Steel Baffle (R=${rBafIn.toFixed(0)}-${rBafOut.toFixed(0)} cm)`,
+    hoverinfo: "name", visible: true,
+  });
+
+  const reflWire = buildCylinderWireframe3D(rRefl, -halfH, halfH, 54, 6, false);
+  traces.push({
+    type: "scatter3d",
+    x: reflWire.x, y: reflWire.y, z: reflWire.z, mode: "lines",
+    line: { color: "rgba(2, 132, 199, 0.35)", width: 1.8, dash: "dot" },
+    name: `Water Reflector Vacuum BC (R=${rRefl.toFixed(0)} cm)`,
+    hoverinfo: "name", visible: true,
+  });
+
+  STATE.coreFrontTraces = frontIndices;
+  const rLim = rRefl + 14;
+
+  const layout = {
+    uirevision: STATE.core3dRevision,
+    scene: {
+      xaxis: { title: "x (cm)", range: [-rLim, rLim], backgroundcolor: "#f8fafc" },
+      yaxis: { title: "y (cm)", range: [-rLim, rLim], backgroundcolor: "#f8fafc" },
+      zaxis: { title: "Active Height z (cm)", range: [-halfH - 12, halfH + 45], backgroundcolor: "#f8fafc" },
+      aspectmode: "manual",
+      aspectratio: { x: 1.0, y: 1.0, z: 1.15 },
+      camera: activeCamera,
+    },
+    margin: { l: 0, r: 0, t: 6, b: 0 },
+    paper_bgcolor: "#ffffff",
+    showlegend: false,
+  };
+
+  Plotly.react("core-3d-plot", traces, layout, { responsive: true, displaylogo: false });
+  syncCoreCutawayUI();
+}
+
+function setCoreCutaway(isCutaway) {
+  STATE.coreCutaway = Boolean(isCutaway);
+  syncCoreCutawayUI();
+  const gd = document.getElementById("core-3d-plot");
+  if (gd && gd.data && STATE.coreFrontTraces.length > 0) {
+    Plotly.restyle(gd, { visible: !STATE.coreCutaway }, STATE.coreFrontTraces);
+  }
+}
+
+function syncCoreCutawayUI() {
+  document.getElementById("btn-core-full").classList.toggle("cut-active", !STATE.coreCutaway);
+  document.getElementById("btn-core-cut").classList.toggle("cut-active", STATE.coreCutaway);
+  const tag = document.getElementById("core-hud-mode");
+  tag.textContent = STATE.coreCutaway ? "Cutaway (y >= 0)" : "Full (163 Assy)";
+  tag.classList.toggle("full", !STATE.coreCutaway);
+}
+
+function renderFullCore2DMap(res) {
+  const assemblies = res.assemblies || [];
+  const hexGeom = detectCoreHexOrientation(assemblies);
+  const pVals = assemblies.map((a) => a.power_2d);
+  const pMin = pVals.length ? Math.min(...pVals) : 0;
+  const pMax = pVals.length ? Math.max(...pVals) : 1.5;
+
+  const cmin = STATE.coreDeplCrange2D ? STATE.coreDeplCrange2D.cmin : Math.max(0, pMin - 0.02);
+  const cmax = STATE.coreDeplCrange2D ? STATE.coreDeplCrange2D.cmax : pMax + 0.02;
+
+  const mod60 = ((hexGeom.vertexAngleOffset * 180 / Math.PI) % 60 + 60) % 60;
+  const hexSym = Math.abs(mod60 - 30) < 15 ? "hexagon2" : "hexagon";
+
+  const traces = [
+    {
+      type: "scatter",
+      mode: "markers",
+      name: "Fuel Assemblies",
+      x: assemblies.map((a) => a.x),
+      y: assemblies.map((a) => a.y),
+      customdata: assemblies.map((a) => [
+        a.assy_id, a.ring, a.zone, a.power_2d,
+        a.rodded && a.insertion_pct > 0 ? `Rodded (${a.insertion_pct}%)` : "Unrodded",
+      ]),
+      marker: {
+        symbol: hexSym,
+        size: 17.5,
+        color: pVals,
+        colorscale: "Inferno",
+        cmin,
+        cmax,
+        line: { color: "rgba(255,255,255,0.75)", width: 0.8 },
+        colorbar: { title: "K<sub>q,i</sub>", thickness: 14, len: 0.85 },
+      },
+      hovertemplate:
+        "Assembly #%{customdata[0]} (Ring %{customdata[1]}, Zone %{customdata[2]})<br>" +
+        "P/P_avg: %{customdata[3]:.3f}<br>Control Cluster: %{customdata[4]}<extra></extra>",
+    },
+  ];
+
+  // Rodded assembly overlay markers
+  const rodded = assemblies.filter((a) => a.rodded && Number(a.insertion_pct) > 0);
+  if (rodded.length > 0) {
+    traces.push({
+      type: "scatter",
+      mode: "markers",
+      name: "Inserted B4C Cluster",
+      x: rodded.map((a) => a.x),
+      y: rodded.map((a) => a.y),
+      marker: {
+        symbol: "circle-open",
+        size: 13.5,
+        color: "#0f172a",
+        line: { color: "#0f172a", width: 2.3 },
+      },
+      hoverinfo: "skip",
+    });
+  }
+
+  // Baffle & reflector circles
+  const mkCircle = (r) => {
+    const cx = [], cy = [];
+    for (let k = 0; k <= 90; k++) {
+      const t = (2.0 * Math.PI * k) / 90;
+      cx.push(r * Math.cos(t));
+      cy.push(r * Math.sin(t));
+    }
+    return { x: cx, y: cy };
+  };
+  const rBafIn = Number(res.baffle_inner_r_cm || 168.0);
+  const rBafOut = Number(res.baffle_outer_r_cm || 174.0);
+  const rRefl = Number(res.reflector_outer_r_cm || 199.0);
+  const cIn = mkCircle(rBafIn);
+  const cOut = mkCircle(rBafOut);
+  const cRefl = mkCircle(rRefl);
+
+  traces.push({
+    type: "scatter", mode: "lines", name: "SS304 Baffle",
+    x: cIn.x, y: cIn.y, line: { color: "#475569", width: 1.6 }, hoverinfo: "skip",
+  });
+  traces.push({
+    type: "scatter", mode: "lines", showlegend: false,
+    x: cOut.x, y: cOut.y, line: { color: "#334155", width: 2.2 }, hoverinfo: "skip",
+  });
+  traces.push({
+    type: "scatter", mode: "lines", name: "Reflector Outer BC",
+    x: cRefl.x, y: cRefl.y, line: { color: "#0284c7", width: 1.5, dash: "dash" }, hoverinfo: "skip",
+  });
+
+  const dayTag = res.kind === "fullcore_depletion_step" ? ` · Day ${fmtNum(res.day, 0)}` : "";
+  document.getElementById("core-2d-title").innerHTML =
+    `2D 163-Assembly Core Power Map (K<sub>q,max</sub> = ${fmtNum(res.kq_max, 3)}${dayTag})`;
+
+  const lim = rRefl + 12;
+  const layout = {
+    xaxis: { title: "x (cm)", range: [-lim, lim], zeroline: false, gridcolor: "#f1f5f9" },
+    yaxis: { title: "y (cm)", range: [-lim, lim], scaleanchor: "x", scaleratio: 1, zeroline: false, gridcolor: "#f1f5f9" },
+    margin: { l: 50, r: 16, t: 10, b: 44 },
+    paper_bgcolor: "#ffffff",
+    plot_bgcolor: "#ffffff",
+    legend: { orientation: "h", x: 0.5, xanchor: "center", y: -0.16, font: { size: 10.5 } },
+  };
+  Plotly.react("core-2d-plot", traces, layout, { responsive: true, displaylogo: false });
+}
+
+function renderFullCoreAxialProfile(res) {
+  const z = res.z_centers || [];
+  const p = res.axial_power || [];
+  const s = res.axial_power_std || z.map(() => 0);
+  const zEdges = res.z_edges || [];
+  const halfH = zEdges.length ? Math.abs(zEdges[zEdges.length - 1]) : 186.5;
+
+  const pHi = p.map((v, i) => v + (s[i] || 0));
+  const pLo = p.map((v, i) => Math.max(0, v - (s[i] || 0)));
+  const maxP = Math.max(1.6, ...pHi) * 1.12;
+
+  const traces = [
+    {
+      type: "scatter",
+      mode: "lines",
+      x: [...pHi, ...pLo.slice().reverse()],
+      y: [...z, ...z.slice().reverse()],
+      fill: "toself",
+      fillcolor: "rgba(30, 58, 138, 0.16)",
+      line: { width: 0 },
+      name: "±1σ Uncertainty",
+      hoverinfo: "skip",
+    },
+    {
+      type: "scatter",
+      mode: "lines+markers",
+      x: p,
+      y: z,
+      line: { color: "#1e3a8a", width: 2.5 },
+      marker: { size: 6, color: "#1e3a8a" },
+      name: `Core Axial Power (AO = ${fmtSigned(res.axial_offset_pct, 2)}%)`,
+      customdata: s,
+      hovertemplate: "z: %{y:.1f} cm<br>P/P_avg: %{x:.3f} ± %{customdata:.3f}<extra></extra>",
+    },
+  ];
+
+  const shapes = [
+    {
+      type: "line", x0: 1.0, x1: 1.0, y0: -halfH, y1: halfH,
+      line: { color: "#94a3b8", width: 1.2, dash: "dot" },
+    },
+  ];
+  const annotations = [];
+  const rodded = (res.assemblies || []).filter((a) => a.rodded && Number(a.insertion_pct) > 0);
+  const insPct = rodded.length > 0 ? Number(rodded[0].insertion_pct) : Number(res.params?.bank_insertion_pct || 0);
+  if (rodded.length > 0 && insPct > 0) {
+    const zTip = halfH - (insPct / 100.0) * (2.0 * halfH);
+    shapes.push({
+      type: "rect", x0: 0, x1: maxP, y0: zTip, y1: halfH,
+      fillcolor: "rgba(185, 28, 28, 0.07)", line: { width: 0 },
+    });
+    shapes.push({
+      type: "line", x0: 0, x1: maxP, y0: zTip, y1: zTip,
+      line: { color: "#b91c1c", width: 1.8, dash: "dash" },
+    });
+    annotations.push({
+      x: maxP * 0.97, y: zTip + 8,
+      xanchor: "right", yanchor: "bottom",
+      text: `${rodded.length} Clust Tip (z = ${fmtSigned(zTip, 1)} cm)`,
+      showarrow: false,
+      font: { size: 10.5, color: "#991b1b" },
+      bgcolor: "rgba(255,255,255,0.85)",
+    });
+  }
+
+  const dayTag = res.kind === "fullcore_depletion_step" ? ` · Day ${fmtNum(res.day, 0)}` : "";
+  document.getElementById("core-ax-title").innerHTML =
+    `Core Axial Power Profile (AO = ${fmtSigned(res.axial_offset_pct, 2)}%${dayTag})`;
+
+  const layout = {
+    xaxis: { title: "Normalized Core Axial Power P(z) / P_avg", range: [0, maxP], gridcolor: "#f1f5f9" },
+    yaxis: { title: "Axial Elevation z (cm)", range: [-halfH - 8, halfH + 8], gridcolor: "#f1f5f9" },
+    shapes,
+    annotations,
+    margin: { l: 58, r: 18, t: 10, b: 44 },
+    paper_bgcolor: "#ffffff",
+    plot_bgcolor: "#ffffff",
+    legend: { orientation: "h", x: 0.5, xanchor: "center", y: -0.16, font: { size: 10.5 } },
+  };
+  Plotly.react("core-ax-plot", traces, layout, { responsive: true, displaylogo: false });
+}
+
+/* ============================================================================
+ * TAB 2 TIME EVOLUTION CHARTS: k_eff(t) + DECAY CHAIN & ISOTOPES BY ZONE
+ * ========================================================================== */
+function renderCoreEvolutionCharts() {
+  const res = STATE.results.fullcore;
+  if (!res || (res.kind !== "fullcore_depletion" && res.kind !== "depletion")) return;
+  renderCoreKeffChart();
+  renderCoreNuclideChart();
+}
+
+function renderCoreKeffChart() {
+  const res = STATE.results.fullcore;
+  if (!res || (res.kind !== "fullcore_depletion" && res.kind !== "depletion")) return;
+
+  const isLegacy = res.kind === "depletion";
+  const kLabel = isLegacy ? "k_inf" : "k_eff";
+  const useBurnup = STATE.coreDeplXAxis === "burnup";
+  const xArr = useBurnup ? (res.burnup_gwd_tu || []) : (res.days || []);
+  const xTitle = useBurnup ? "Core Average Burnup (GWd / tU)" : "Cycle Time (EFPD Days)";
+  const kVals = isLegacy ? (res.k_inf || []) : (res.k_eff || []);
+  const kStd = res.k_std || [];
+  const rho = res.rho_pcm || [];
+  const showRho = document.getElementById("core-evo-show-rho").checked;
+
+  const traces = [
+    {
+      type: "scatter",
+      mode: "lines+markers",
+      name: `${kLabel} (±1σ)`,
+      x: xArr,
+      y: kVals,
+      error_y: { type: "data", array: kStd, visible: true, thickness: 1.4, width: 3 },
+      line: { color: "#1e3a8a", width: 2.6 },
+      marker: { size: 7, color: "#1e3a8a" },
+      hovertemplate: `${useBurnup ? "Burnup" : "Day"}: %{x:.2f}<br>${kLabel}: %{y:.5f}<extra></extra>`,
+    },
+  ];
+
+  if (showRho && rho.length === xArr.length) {
+    traces.push({
+      type: "scatter",
+      mode: "lines+markers",
+      name: "Reactivity ρ (pcm)",
+      x: xArr,
+      y: rho,
+      yaxis: "y2",
+      line: { color: "#b91c1c", width: 2.0, dash: "dot" },
+      marker: { size: 5.5, color: "#b91c1c" },
+      hovertemplate: `${useBurnup ? "Burnup" : "Day"}: %{x:.2f}<br>ρ: %{y:+.0f} pcm<extra></extra>`,
+    });
+  }
+
+  const xMin = xArr.length ? Math.min(...xArr) : 0;
+  const xMax = xArr.length ? Math.max(...xArr) : 1;
+  const shapes = [
+    {
+      type: "line", x0: xMin, x1: xMax, y0: 1.0, y1: 1.0,
+      line: { color: "#0f172a", width: 1.5, dash: "dash" },
+    },
+  ];
+  const annotations = [
+    {
+      x: xMax, y: 1.003, xanchor: "right", yanchor: "bottom",
+      text: `Critical (${kLabel} = 1.000)`, showarrow: false,
+      font: { size: 10, color: "#334155" },
+    },
+  ];
+
+  // Vertical dashed indicator line marking currently selected time-slider step
+  if (res.kind === "fullcore_depletion" && xArr.length > 0) {
+    const sIdx = Math.max(0, Math.min(xArr.length - 1, STATE.coreDepletionStep));
+    const xCur = xArr[sIdx];
+    shapes.push({
+      type: "line",
+      x0: xCur, x1: xCur, yref: "paper", y0: 0, y1: 1,
+      line: { color: "#b91c1c", width: 1.8, dash: "dashdot" },
+    });
+    annotations.push({
+      x: xCur, yref: "paper", y: 0.99, xanchor: sIdx > xArr.length / 2 ? "right" : "left", yanchor: "top",
+      text: ` Step ${sIdx} (Day ${fmtNum(res.days?.[sIdx], 0)}) `,
+      showarrow: false,
+      font: { size: 10, color: "#991b1b" },
+      bgcolor: "rgba(254, 226, 226, 0.9)",
+    });
+  }
+
+  const layout = {
+    xaxis: { title: xTitle, gridcolor: "#f1f5f9" },
+    yaxis: { title: isLegacy ? "Multiplication Factor k_inf" : "Core Multiplication Factor k_eff", gridcolor: "#f1f5f9" },
+    shapes,
+    annotations,
+    margin: { l: 60, r: showRho ? 62 : 18, t: 12, b: 48 },
+    paper_bgcolor: "#ffffff",
+    plot_bgcolor: "#ffffff",
+    legend: { orientation: "h", x: 0.5, xanchor: "center", y: -0.22, font: { size: 10.5 } },
+  };
+  if (showRho) {
+    layout.yaxis2 = {
+      title: { text: "Reactivity ρ (pcm)", font: { color: "#b91c1c" } },
+      overlaying: "y",
+      side: "right",
+      showgrid: false,
+      tickfont: { color: "#b91c1c" },
+    };
+  }
+
+  Plotly.react("core-keff-evo-plot", traces, layout, { responsive: true, displaylogo: false });
+
+  const el = document.getElementById("core-keff-evo-plot");
+  if (el && !el._stepClickBound) {
+    el._stepClickBound = true;
+    el.on("plotly_click", (evt) => {
+      const pt = evt?.points?.[0];
+      if (pt && Number.isInteger(pt.pointIndex) && STATE.results.fullcore?.kind === "fullcore_depletion") {
+        selectCoreDepletionStep(pt.pointIndex, true);
+      }
+    });
+  }
+}
+
+function renderCoreNuclideChart() {
+  const res = STATE.results.fullcore;
+  if (!res || (res.kind !== "fullcore_depletion" && res.kind !== "depletion")) return;
+
+  const useBurnup = STATE.coreDeplXAxis === "burnup";
+  const xArr = useBurnup ? (res.burnup_gwd_tu || []) : (res.days || []);
+  const xTitle = useBurnup ? "Core Average Burnup (GWd / tU)" : "Cycle Time (EFPD Days)";
+  const zoneKey = document.getElementById("core-nuc-zone")?.value || "Core Average";
+  const nuclides =
+    res.nuclides_by_zone?.[zoneKey] ||
+    res.nuclides_core ||
+    res.nuclides ||
+    {};
+  const units = res.nuclide_units || "atoms/barn-cm";
+  const useLog = document.getElementById("core-nuc-log-y").checked;
+
+  document.getElementById("core-nuc-title").textContent = `Decay Chain & Isotopes — ${zoneKey}`;
+
+  const traces = [];
+  for (const [key, meta] of Object.entries(NUCLIDE_META)) {
+    if (!STATE.coreNuclideEnabled[key]) continue;
+    const arr = nuclides[key];
+    if (!Array.isArray(arr) || arr.length === 0) continue;
+    const yPlot = useLog ? arr.map((v) => (v > 0 ? v : null)) : arr;
+    traces.push({
+      type: "scatter",
+      mode: "lines+markers",
+      name: meta.label,
+      x: xArr,
+      y: yPlot,
+      line: { color: meta.color, width: 2.2 },
+      marker: { size: 5.5, color: meta.color },
+      hovertemplate: `${meta.label} (${zoneKey})<br>${useBurnup ? "Burnup" : "Day"}: %{x:.2f}<br>${units}: %{y:.3e}<extra></extra>`,
+    });
+  }
+
+  const shapes = [];
+  if (res.kind === "fullcore_depletion" && xArr.length > 0) {
+    const sIdx = Math.max(0, Math.min(xArr.length - 1, STATE.coreDepletionStep));
+    const xCur = xArr[sIdx];
+    shapes.push({
+      type: "line",
+      x0: xCur, x1: xCur, yref: "paper", y0: 0, y1: 1,
+      line: { color: "#b91c1c", width: 1.8, dash: "dashdot" },
+    });
+  }
+
+  const layout = {
+    xaxis: { title: xTitle, gridcolor: "#f1f5f9" },
+    yaxis: {
+      title: `Atom Density (${units})`,
+      type: useLog ? "log" : "linear",
+      exponentformat: "e",
+      gridcolor: "#f1f5f9",
+    },
+    shapes,
+    margin: { l: 72, r: 18, t: 12, b: 48 },
+    paper_bgcolor: "#ffffff",
+    plot_bgcolor: "#ffffff",
+    legend: { orientation: "h", x: 0.5, xanchor: "center", y: -0.22, font: { size: 10.5 } },
+  };
+
+  Plotly.react("core-nuc-evo-plot", traces, layout, { responsive: true, displaylogo: false });
+
+  const el = document.getElementById("core-nuc-evo-plot");
+  if (el && !el._stepClickBound) {
+    el._stepClickBound = true;
+    el.on("plotly_click", (evt) => {
+      const pt = evt?.points?.[0];
+      if (pt && Number.isInteger(pt.pointIndex) && STATE.results.fullcore?.kind === "fullcore_depletion") {
+        selectCoreDepletionStep(pt.pointIndex, true);
+      }
+    });
+  }
+}
+
+/* ============================================================================
+ * HISTORY DRAWER & BASELINE DROPDOWNS (TAB 1 ASSEMBLY + TAB 2 FULL CORE)
+ * ========================================================================== */
+async function refreshHistory() {
+  try {
+    const resp = await fetch("/api/history");
+    if (!resp.ok) return;
+    const list = await resp.json();
+    STATE.history = Array.isArray(list) ? list : [];
+    document.getElementById("btn-open-history").textContent = `History (${STATE.history.length})`;
+    populateBaselineDropdown();
+    populateCoreBaselineDropdown();
+    renderHistoryDrawerList();
+  } catch (_) {}
+}
+
+function populateBaselineDropdown() {
+  const sel = document.getElementById("assy-baseline");
+  if (!sel) return;
+  const prev = sel.value;
+  sel.innerHTML = `<option value="">None (No reactivity reference)</option>`;
+  const assyRuns = STATE.history.filter((h) => h.kind === "assembly" && h.summary?.rho_pcm != null);
+  for (const h of assyRuns) {
+    const opt = document.createElement("option");
+    opt.value = h.job_id;
+    opt.textContent = `${h.label} (k=${fmtNum(h.summary.k_eff, 4)}, ρ=${fmtSigned(h.summary.rho_pcm, 0)} pcm)`;
+    sel.appendChild(opt);
+  }
+  if (prev && assyRuns.some((h) => h.job_id === prev)) {
+    sel.value = prev;
+  }
+}
+
+function populateCoreBaselineDropdown() {
+  const sel = document.getElementById("core-baseline");
+  if (!sel) return;
+  const prev = sel.value;
+  sel.innerHTML = `<option value="">None (No reactivity reference)</option>`;
+  const coreRuns = STATE.history.filter(
+    (h) => (h.kind === "fullcore" || h.kind === "fullcore_depletion") && h.summary?.rho_pcm != null
+  );
+  for (const h of coreRuns) {
+    const opt = document.createElement("option");
+    opt.value = h.job_id;
+    const kVal = h.summary.k_eff ?? h.summary.boc_k;
+    opt.textContent = `${h.label} (k=${fmtNum(kVal, 4)}, ρ=${fmtSigned(h.summary.rho_pcm, 0)} pcm)`;
+    sel.appendChild(opt);
+  }
+  if (prev && coreRuns.some((h) => h.job_id === prev)) {
+    sel.value = prev;
+  }
+}
+
+function toggleHistoryDrawer(open) {
+  document.getElementById("history-backdrop").classList.toggle("open", open);
+  document.getElementById("history-drawer").classList.toggle("open", open);
+  if (open) renderHistoryDrawerList();
+}
+
+function setHistoryFilter(kind) {
+  STATE.historyFilter = kind;
+  ["all", "assembly", "fullcore", "fullcore_depletion"].forEach((k) => {
+    const btn = document.getElementById("hfilt-" + k);
+    if (btn) btn.classList.toggle("active", k === kind);
+  });
+  renderHistoryDrawerList();
+}
+
+function renderHistoryDrawerList() {
+  const host = document.getElementById("history-list");
+  const items = STATE.history.filter((h) => {
+    if (STATE.historyFilter === "all") return true;
+    if (STATE.historyFilter === "fullcore_depletion") {
+      return h.kind === "fullcore_depletion" || h.kind === "depletion";
+    }
+    return h.kind === STATE.historyFilter;
+  });
+  if (items.length === 0) {
+    host.innerHTML = `<div style="color:#64748b;font-size:12.5px;text-align:center;padding:24px;">No saved simulations match this filter.</div>`;
+    return;
+  }
+  host.innerHTML = items.map((h) => {
+    const s = h.summary || {};
+    let metricsLine = "";
+    if (h.kind === "assembly") {
+      metricsLine = `k=${fmtNum(s.k_eff, 5)} · F_pin=${fmtNum(s.f_pin, 3)} · F_Q=${fmtNum(s.f_q_3d, 3)} · AO=${fmtSigned(s.axial_offset_pct, 1)}%`;
+    } else if (h.kind === "fullcore") {
+      metricsLine = `k=${fmtNum(s.k_eff, 5)} · K_q=${fmtNum(s.kq_max, 3)} · Leak=${fmtNum(s.leakage_pct, 2)}%`;
+    } else if (h.kind === "fullcore_depletion") {
+      metricsLine = `BOC k=${fmtNum(s.boc_k, 4)} → EOC k=${fmtNum(s.eoc_k, 4)} · Crit=${fmtNum(s.critical_days_efpd, 0)} EFPD · Leak=${fmtNum(s.boc_leakage_pct, 2)}%`;
+    } else if (h.kind === "depletion") {
+      metricsLine = `BOC k=${fmtNum(s.boc_k, 4)} · EOC k=${fmtNum(s.eoc_k, 4)} · Crit=${fmtNum(s.critical_days_efpd, 0)} EFPD`;
+    }
+    return (
+      `<div class="hist-item">` +
+      `<div class="hist-top">` +
+      `<span class="kind-tag ${escHtml(h.kind)}">${escHtml(kindDisplayName(h.kind))}</span>` +
+      `<button class="mini-btn" onclick="loadHistoryRun('${escHtml(h.job_id)}')">Load Results</button>` +
+      `</div>` +
+      `<div class="hist-label">${escHtml(h.label || h.job_id)}</div>` +
+      `<div class="hist-metrics">${escHtml(metricsLine)}</div>` +
+      `<div class="hist-foot"><span>${escHtml(h.timestamp || "")}</span><span>${fmtNum(h.elapsed_s, 1)}s</span></div>` +
+      `</div>`
+    );
+  }).join("");
+}
+
+async function loadHistoryRun(jobId) {
+  try {
+    const resp = await fetch("/api/history/" + encodeURIComponent(jobId));
+    if (!resp.ok) throw new Error("HTTP " + resp.status);
+    const env = await resp.json();
+    const kind = env.kind || env.result?.kind;
+    if (!kind || !env.result) throw new Error("Saved result payload incomplete.");
+
+    toggleHistoryDrawer(false);
+    const targetTab = kindToUiBucket(kind);
+    STATE.results[targetTab] = env.result;
+    STATE.dirtyTabs[targetTab] = false;
+
+    // Populate sidebar controls to match reloaded run
+    const p = env.params || env.result.params || {};
+    if (kind === "assembly") {
+      populateAssemblyControls(p);
+    } else if (kind === "fullcore") {
+      setCoreRunMode("snapshot");
+      populateCoreControls(p, env.result);
+    } else if (kind === "fullcore_depletion") {
+      setCoreRunMode("depletion");
+      populateCoreControls(p, env.result);
+    } else if (kind === "depletion") {
+      setCoreRunMode("depletion");
+    }
+
+    switchTab(targetTab);
+    requestAnimationFrame(() => {
+      if (targetTab === "assembly") renderAssemblyResult(env.result);
+      else renderCoreTabResult(env.result);
+    });
+  } catch (err) {
+    alert("Could not load saved run: " + err.message);
+  }
+}
+
+window.addEventListener("DOMContentLoaded", initWorkbench);
+</script>
+</body>
+</html>
