@@ -4,6 +4,7 @@ material builders, and VVER-1200 engineering safety limit evaluators used across
 all three workbench physics engines (Single Assembly, Burnup/Depletion, Full 163-Core).
 """
 
+import json
 import math
 import os
 import re
@@ -31,6 +32,24 @@ TOTAL_HALF_H = HALF_H + REFL_H
 
 N_RINGS = 11           # 11 rings (r = 0..10) -> 331 lattice positions
 RHO_MOD_NOM = 0.70     # Nominal borated water density at 600 K, 16.2 MPa (g/cm^3)
+T_MOD_NOM_K = 586.0    # Nominal VVER-1200 average primary coolant temperature (K, 313 C)
+
+# Subcooled liquid water density at VVER-1200 primary pressure (16.2 MPa isobar; T_sat = 621.4 K)
+# Reference: IAPWS-95 / NIST Chemistry WebBook
+WATER_162BAR_T_K = np.array(
+    [530.0, 540.0, 550.0, 560.0, 570.0, 580.0, 586.0, 590.0, 600.0, 610.0, 615.0, 620.0],
+    dtype=float,
+)
+WATER_162BAR_RHO = np.array(
+    [0.7984, 0.7854, 0.7718, 0.7574, 0.7418, 0.7248, 0.7138, 0.7061, 0.6849, 0.6606, 0.6467, 0.6305],
+    dtype=float,
+)
+
+
+def water_density_162bar(temp_k: float) -> float:
+    """Return subcooled liquid water density (g/cm^3) at 16.2 MPa via IAPWS-95 interpolation."""
+    t_clamped = max(float(WATER_162BAR_T_K[0]), min(float(WATER_162BAR_T_K[-1]), float(temp_k)))
+    return float(np.interp(t_clamped, WATER_162BAR_T_K, WATER_162BAR_RHO))
 
 # VVER-1200 nominal thermal power parameters for Linear Heat Generation Rate (LHGR)
 CORE_POWER_MW = 3200.0
@@ -48,6 +67,49 @@ DEFAULT_CHAIN_PATH = os.environ.get(
     "OPENMC_CHAIN_FILE",
     os.path.expanduser("~/nuclear_data/chain_endfb80_pwr.xml"),
 )
+
+BURNED_FUEL_LIBRARY_PATH = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "burned_fuel_library.json",
+)
+VALID_FUEL_AGES = ("fresh", "cycle1_15", "cycle2_30", "cycle3_45")
+_BURNED_LIB_CACHE = None
+
+
+def load_burned_fuel_library() -> dict:
+    """Load precomputed 255-nuclide TVS-2M burned fuel library JSON (cached)."""
+    global _BURNED_LIB_CACHE
+    if _BURNED_LIB_CACHE is not None:
+        return _BURNED_LIB_CACHE
+    if not os.path.exists(BURNED_FUEL_LIBRARY_PATH):
+        return {"profiles": {}}
+    with open(BURNED_FUEL_LIBRARY_PATH, "r", encoding="utf-8") as fh:
+        _BURNED_LIB_CACHE = json.load(fh)
+    return _BURNED_LIB_CACHE
+
+
+def make_burned_uo2_fuel(name: str, age_key: str, temperature_k: float) -> openmc.Material:
+    """
+    Create a depletable OpenMC UO2 fuel material initialized directly from a
+    precomputed 255-nuclide VVER-1200 (TVS-2M) burned fuel profile (atoms/barn-cm).
+    """
+    lib = load_burned_fuel_library()
+    profiles = lib.get("profiles") or {}
+    if age_key not in profiles:
+        raise ValueError(
+            f"Burned fuel profile '{age_key}' not found in {BURNED_FUEL_LIBRARY_PATH}. "
+            f"Available: {sorted(profiles.keys())}"
+        )
+    prof = profiles[age_key]
+    nuc_dens = prof["nuclide_atom_densities"]
+    mat = openmc.Material(name=name)
+    for nuc, dens in nuc_dens.items():
+        val = float(dens)
+        if val > 0.0:
+            mat.add_nuclide(str(nuc), val, "ao")
+    mat.set_density("sum")
+    mat.temperature = float(temperature_k)
+    return mat
 
 # Ordered 18 canonical candidate fuel positions for Gd2O3 burnable absorber pins
 # (Zero overlap with Ring-0 CT or Ring-3/Ring-6 18 guide tubes; preserves 6-fold symmetry for 6, 12, 18
@@ -361,18 +423,25 @@ def evaluate_fullcore_safety(
     axial_offset_pct: float,
     leakage_pct: float,
     is_shutdown_check: bool = False,
+    qptr: float | None = None,
+    kq_std: float | None = None,
+    fq_assy_std: float | None = None,
+    ao_std_pct: float | None = None,
+    qptr_std: float | None = None,
 ) -> list:
     """Evaluate VVER-1200 163-assembly full-core metrics against reactor safety limits."""
     checks = []
 
     if is_shutdown_check:
         sdm_pcm = (1.0 - k_eff) / k_eff * 1e5
+        sdm_std_pcm = (k_std / (k_eff ** 2)) * 1e5
         st_k = "OK" if sdm_pcm >= 1000.0 else ("WARNING" if sdm_pcm >= 0.0 else "EXCEEDED")
         checks.append({
             "id": "sdm",
             "name": "Shutdown Margin (SDM)",
             "value": round(sdm_pcm, 0),
-            "display": f"{sdm_pcm:+.0f} pcm (k={k_eff:.5f})",
+            "std": round(sdm_std_pcm, 0),
+            "display": f"{sdm_pcm:+.0f} +/- {sdm_std_pcm:.0f} pcm (k={k_eff:.5f})",
             "limit": ">= +1000 pcm (k_eff <= 0.990)",
             "status": st_k,
             "note": "Subcriticality margin with control banks inserted",
@@ -384,6 +453,7 @@ def evaluate_fullcore_safety(
             "id": "k_eff",
             "name": "Core Criticality (k_eff)",
             "value": round(k_eff, 5),
+            "std": round(k_std, 5),
             "display": f"{k_eff:.5f} +/- {k_std:.5f}",
             "limit": "1.000 (+/- 0.015 HFP target)",
             "status": st_k,
@@ -391,22 +461,26 @@ def evaluate_fullcore_safety(
         })
 
     st_kq = "OK" if kq_max <= 1.35 else ("WARNING" if kq_max <= 1.50 else "EXCEEDED")
+    kq_disp = f"{kq_max:.3f} +/- {kq_std:.3f}" if (kq_std is not None and kq_std > 0) else f"{kq_max:.3f}"
     checks.append({
         "id": "kq_max",
         "name": "Assembly Radial Peaking (K_q)",
         "value": round(kq_max, 3),
-        "display": f"{kq_max:.3f}",
+        "std": round(kq_std, 3) if kq_std is not None else None,
+        "display": kq_disp,
         "limit": "<= 1.35 (hard <= 1.50)",
         "status": st_kq,
         "note": "Hottest-to-average assembly power across all 163 VVER-1200 fuel assemblies",
     })
 
     st_fq = "OK" if fq_assy_3d <= 1.95 else ("WARNING" if fq_assy_3d <= 2.25 else "EXCEEDED")
+    fq_disp = f"{fq_assy_3d:.3f} +/- {fq_assy_std:.3f}" if (fq_assy_std is not None and fq_assy_std > 0) else f"{fq_assy_3d:.3f}"
     checks.append({
         "id": "fq_core",
         "name": "3D Assembly-Level Peaking",
         "value": round(fq_assy_3d, 3),
-        "display": f"{fq_assy_3d:.3f}",
+        "std": round(fq_assy_std, 3) if fq_assy_std is not None else None,
+        "display": fq_disp,
         "limit": "<= 1.95 (warn <= 2.25)",
         "status": st_fq,
         "note": "Max 3D assembly-slice power normalized to core average (before intra-assembly F_pin)",
@@ -414,11 +488,13 @@ def evaluate_fullcore_safety(
 
     abs_ao = abs(axial_offset_pct)
     st_ao = "OK" if abs_ao <= 10.0 else ("WARNING" if abs_ao <= 20.0 else "EXCEEDED")
+    ao_disp = f"{axial_offset_pct:+.2f}% +/- {ao_std_pct:.2f}%" if (ao_std_pct is not None and ao_std_pct > 0) else f"{axial_offset_pct:+.2f}%"
     checks.append({
         "id": "axial_offset",
         "name": "Core Axial Offset (AO)",
         "value": round(axial_offset_pct, 2),
-        "display": f"{axial_offset_pct:+.2f}%",
+        "std": round(ao_std_pct, 2) if ao_std_pct is not None else None,
+        "display": ao_disp,
         "limit": "-10% to +10% (warn +/-20%)",
         "status": st_ao,
         "note": "Whole-core upper vs. lower half power balance",
@@ -435,10 +511,26 @@ def evaluate_fullcore_safety(
         "note": "Fraction of fission neutrons escaping core through steel baffle and axial reflectors",
     })
 
+    if qptr is not None:
+        st_qptr = "OK" if qptr <= 1.02 else ("WARNING" if qptr <= 1.05 else "EXCEEDED")
+        qptr_disp = f"{qptr:.4f} +/- {qptr_std:.4f}" if (qptr_std is not None and qptr_std > 0) else f"{qptr:.4f}"
+        checks.append({
+            "id": "qptr",
+            "name": "Quadrant Power Tilt (QPTR)",
+            "value": round(qptr, 4),
+            "std": round(qptr_std, 4) if qptr_std is not None else None,
+            "display": qptr_disp,
+            "limit": "<= 1.02 (warn <= 1.05)",
+            "status": st_qptr,
+            "note": "Max-to-average quadrant core power ratio; flags asymmetric rod or N-1 stuck-rod tilt",
+        })
+
     return checks
 
 
 def ensure_cross_sections_env():
-    """Ensure OPENMC_CROSS_SECTIONS is set in os.environ."""
-    if not os.environ.get("OPENMC_CROSS_SECTIONS") and os.path.exists(DEFAULT_XS_PATH):
-        os.environ["OPENMC_CROSS_SECTIONS"] = DEFAULT_XS_PATH
+    """Ensure both OPENMC_CROSS_SECTIONS env var and openmc.config['cross_sections'] are set."""
+    xs_path = os.environ.get("OPENMC_CROSS_SECTIONS") or DEFAULT_XS_PATH
+    if os.path.exists(xs_path):
+        os.environ["OPENMC_CROSS_SECTIONS"] = xs_path
+        openmc.config["cross_sections"] = xs_path

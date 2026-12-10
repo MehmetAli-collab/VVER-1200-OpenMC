@@ -22,8 +22,8 @@ The project progresses systematically from an infinite hexagonal fuel pin-cell t
 
 4. **Interactive 2-Tab Local OpenMC Workbench (`workbench/`)**
    - Zero-dependency Python `ThreadingHTTPServer` backend (`server.py`) serving a 100% offline HTML/JS/Plotly WebGL frontend (`static/index.html`) with isolated subprocess execution and instant job cancellation (`POST /api/cancel/<job_id>`).
-   - **Tab 1 — Assembly Sandbox:** Clickable 18-rod SVG control cluster selector + continuous `0–100%` insertion depth, inner/outer radial enrichment profiling, `0–18` $\text{UO}_2\text{–}\text{Gd}_2\text{O}_3$ burnable absorber pins, boron/temperature/void sliders, optional 8-zone axial water density profile ($0.73 \to 0.65\text{ g/cm}^3$), live VVER-1200 engineering safety limit badges ($k_{\text{eff}}, F_{\text{pin}}, F_Q, q'_{\max}, \text{AO}$), and interactive 3D Full/Cutaway visualization.
-   - **Tab 2 — Realistic 3D 163-Assembly VVER-1200 Core:** Full heterogeneous 163-assembly core ($50{,}856$ fuel rods) with 3-zone out-in checkerboard enrichment loading, outer $\text{Gd}_2\text{O}_3$ pins, clickable 121-CRDM control cluster SVG map (`0–100%` insertion, `ARO`, `Bank 10`, `Half`, `SCRAM`, `SCRAM -1 Stuck Rod`), stepped SS304 stainless steel core baffle, $25\text{ cm}$ radial/axial water reflectors, vacuum outer boundaries, **Static 3D Snapshot**, and **Coupled 3D Full-Core Burnup & Decay Chain Time Evolution** (`openmc.deplete`, $3200\text{ MW}_{\text{th}}$, $78.86\text{ tU}$) with a live 3D time-step scrubber and zone-selectable isotopic inventory charts ($^{235}\text{U}, ^{238}\text{U}, ^{239}\text{Pu}, ^{240}\text{Pu}, ^{155}\text{Gd}, ^{157}\text{Gd}, ^{135}\text{Xe}, ^{149}\text{Sm}$).
+   - **Tab 1 — Assembly Sandbox:** Clickable 18-rod SVG control cluster selector + continuous `0–100%` insertion depth, `1.00–5.00 wt%` (`0.05%` step) inner/outer radial enrichment profiling, `0–18` $\text{UO}_2\text{–}\text{Gd}_2\text{O}_3$ burnable absorber pins, `1 K` fuel temperature input, `16.2 MPa` coupled moderator temperature ($T_{\text{mod}}$) slider, boron/void sliders, optional 8-zone axial water density profile, live VVER-1200 engineering safety limit badges ($k_{\text{eff}}, F_{\text{pin}}, F_Q, q'_{\max}, \text{AO}$), and interactive 3D Full/Cutaway visualization.
+   - **Tab 2 — Realistic 3D 163-Assembly VVER-1200 Core:** Full heterogeneous 163-assembly core ($50{,}856$ fuel rods) with 3-zone out-in checkerboard enrichment loading, multi-cycle burned fuel age presets, outer $\text{Gd}_2\text{O}_3$ pins (5-ring radial onion-skin depletion), optional axial fuel/Gd shaping, clickable 121-CRDM control cluster SVG map (`0–100%` insertion, `ARO`, `Bank 10`, `Half`, `SCRAM`, `SCRAM -1 Stuck Rod`), stepped SS304 stainless steel core baffle, $25\text{ cm}$ radial/axial water reflectors, `60° 1/6 Sector` & `360° Full Core` symmetry modes, **Static 3D Snapshot**, and **Coupled 3D Full-Core Depletion** (`openmc.deplete`, `CE/CM` 2nd-order integrator, $3200\text{ MW}_{\text{th}}$, $78.86\text{ tU}$) featuring **in-step coupled 4-slab thermal-hydraulics** ($T_{\text{fuel}}(z)$ Doppler + $T_{\text{mod}}(z)/\rho_{\text{mod}}(z)$ at `16.2 MPa`), **automatic critical boron letdown (`Auto k=1`)**, **automatic Bank 10 axial-offset trim** (`openmc.lib.Cell.translation`), a live 3D time-step scrubber, and zone-selectable isotopic inventory charts ($^{235}\text{U}, ^{238}\text{U}, ^{239}\text{Pu}, ^{240}\text{Pu}, ^{241}\text{Pu}, ^{155}\text{Gd}, ^{157}\text{Gd}, ^{135}\text{Xe}, ^{149}\text{Sm}$).
 
 ---
 
@@ -40,7 +40,8 @@ The project progresses systematically from an infinite hexagonal fuel pin-cell t
 | 3D Assembly ARI (18 $\text{B}_4\text{C}$ rods) $\Delta\rho_{\text{CR}}$ | $-21735 \pm 63\text{ pcm}$ | $k_{\text{eff}} = 1.02607 \pm 0.00058$ |
 | 3D 163-Assembly Core ARO (1.6/2.4/3.6 wt%, 6 Gd, 600 ppm B) | $k_{\text{eff}} = 1.10836 \pm 0.00136$ | Total neutron leakage $3.05\%$ (steel baffle + vacuum BC) |
 | 3D 163-Assembly Core `SCRAM_ALL` / `SCRAM_STUCK_ROD` | $\text{SDM} = +5742$ / $+5634\text{ pcm}$ | $121$ / $120$ CRDM clusters @ $100\%$ |
-| 3D Full-Core Depletion ($3200\text{ MW}_{\text{th}}$, 180 EFPD, 600 ppm B) | $k_{\text{eff}}: 1.1120 \to 0.9948$ | Day-3 $^{135}\text{Xe}$ drop $-3396\text{ pcm}$; critical @ $168\text{ EFPD}$; leakage $2.90\% \to 3.30\%$ |
+| 3D Assembly Benchmark vs. `Serpent` / `UNK` (Tanash et al., 2021) | `0.19%` (`190 pcm`) ARO $k_{\text{eff}}$ MAE vs. `Serpent` | 6 cases (`1.30/4.00/4.95 wt%`, ARO & 18-rod $\text{B}_4\text{C}$ ARI); rod worth MAE `1.38%` vs. `UNK`, `3.14%` vs. `Serpent` ([VALIDATION.md](VALIDATION.md)) |
+| 3D Full-Core Coupled Depletion (`315 EFPD`, `CE/CM`, `Auto-B`, `In-Step TH`, `Auto Bank 10`) | **7/7 steps ALL OK** (`0` warnings) | $C_B: 1475 \to 41.7\text{ ppm}$; $K_q: 1.248 \to 1.163$; $F_{q,\text{assy}} \le 1.70$; $\text{AO} \in [-7.3\%, +8.4\%]$; Bank 10: $14.7\% \to 31.0\%$ |
 
 ---
 
@@ -54,6 +55,9 @@ The project progresses systematically from an infinite hexagonal fuel pin-cell t
 ![VVER-1200 331-Position Assembly Cross-Section](assembly_geometry.png)
 ![Step 3 3D Assembly Pin Power, Axial Tilt, and Control Rod Worth](step3_assembly_results.png)
 
+### 3D Assembly Benchmark Verification (`VALIDATION.md`)
+![Tanash 2021 VVER-1200 Assembly Benchmark Comparison](docs/validation_tanash2021.png)
+
 ### Interactive 3D Workbench (`workbench/`)
 ![Workbench Tab 1 — 3D Assembly Cutaway Sandbox](docs/workbench_assembly_3d.png)
 ![Workbench Tab 2 — 163-Assembly Full-Core Depletion & Isotopic Decay Chains](docs/workbench_fullcore_depletion.png)
@@ -62,9 +66,12 @@ The project progresses systematically from an infinite hexagonal fuel pin-cell t
 
 ## Modeling Assumptions & Limitations
 
-- **Single-assembly steps (Steps 1–3 & Tab 1):** Reflective radial boundaries omit finite-core radial leakage; fresh zero-burnup fuel at $600\text{ ppm}$ boron therefore gives $k_{\text{eff}} > 1$.
-- **Thermal-hydraulics:** Axial coolant density variation is modeled via fixed multi-slab profiles ($0.73 \to 0.65\text{ g/cm}^3$) rather than two-way coupled CFD/subchannel thermal-hydraulic feedback.
-- **Depletion chain speed trade-off:** Full-core 3D depletion uses the official ORNL/CASL VERA 255-nuclide thermal PWR chain (`chain_casl_pwr.xml`) with `SHEM-361` flux collapse and direct continuous-energy tallying on primary actinides and poisons (`U235, U238, Pu239, Pu240, Pu241, Xe135, Sm149, Gd155, Gd157`) at fixed soluble boron rather than critical-boron letdown search.
+- **Single-assembly steps (Steps 1–3 & Tab 1):** Reflective radial boundaries omit finite-core radial leakage; fresh zero-burnup fuel therefore gives $k_{\text{eff}} > 1$.
+- **Thermal-hydraulics:** Coupled in-step thermal-hydraulics uses a 1D 4-slab core-averaged energy balance at `16.2 MPa` (IAPWS-95 water density table) with power-scaled linear coolant $\Delta T$ and linear fuel Doppler temperature scaling rather than 3D assembly-wise subchannel CFD or two-phase boiling.
+- **Depletion chain & tally scope:** Full-core 3D depletion uses the official ORNL/CASL VERA 255-nuclide thermal PWR chain (`chain_casl_pwr.xml`) with `SHEM-361` flux collapse and direct continuous-energy tallying on primary actinides and poisons (`U235, U238, Pu239, Pu240, Pu241, Xe135, Sm149, Gd155, Gd157`). Control clusters use uniform $\text{B}_4\text{C}$ rods, and full-core depletion tracks 3D assembly-slice peaking ($F_{q,\text{assy}}$) rather than all `50,856` pins individually.
+- **Full-core symmetry:** Symmetric depletion runs use the `60° 1/6 Sector` to obtain `6×` per-assembly neutron statistics (`QPTR = 1.0000`); `360°` full-core mode is intended for single-step asymmetric and `N-1 Stuck Rod` snapshot studies.
+
+See [VALIDATION.md](VALIDATION.md) for the complete Tanash et al. (2021) code-to-code benchmark tables and full-core cycle verification data.
 
 ---
 
@@ -101,7 +108,8 @@ Then open `http://127.0.0.1:8080` in Chrome/Edge. On Windows + WSL2, you can dou
 ├── step2_results.json                # Cached Step 2 numerical summary
 ├── step3_results.json                # Cached Step 3 numerical summary
 ├── *.png                             # Generated geometry & physics figures
-├── docs/                             # Interactive workbench screenshots
+├── docs/                             # Interactive workbench screenshots & benchmark charts
+├── VALIDATION.md                     # Tanash (2021) benchmark & 315 EFPD full-core verification
 └── workbench/
     ├── vver_common.py                # Shared VVER-1200 constants, layouts, safety limits
     ├── engine_assembly.py            # Tab 1: Parameterized 3D single-assembly engine

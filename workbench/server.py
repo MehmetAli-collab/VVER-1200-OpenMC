@@ -249,10 +249,14 @@ def _fallback_fullcore_layout_metadata() -> dict[str, Any]:
             if k % 6 == 0:
                 return 3
             return 1 if (k % 6 == 3) else 2
-        if r in (5, 4, 2, 1):
+        if r == 5:
+            return 1 if (k % 5) in (1, 4) else 2
+        if r in (4, 2):
             return 1 if (k % 2 == 0) else 2
         if r == 3:
             return 2 if (k % 3 == 0) else 1
+        if r == 1:
+            return 1
         return 2
 
     assemblies: list[dict[str, Any]] = []
@@ -416,13 +420,14 @@ def _normalize_assembly_params(raw: dict[str, Any]) -> dict[str, Any]:
     return {
         "selected_rods": rods,
         "rod_insertion_pct": _clamp_float(raw.get("rod_insertion_pct"), 0.0, 100.0, 0.0),
-        "inner_enrichment_wt": _clamp_float(raw.get("inner_enrichment_wt"), 1.5, 5.0, 4.4),
-        "outer_enrichment_wt": _clamp_float(raw.get("outer_enrichment_wt"), 1.5, 5.0, 4.4),
+        "inner_enrichment_wt": _clamp_float(raw.get("inner_enrichment_wt"), 1.0, 5.0, 4.4),
+        "outer_enrichment_wt": _clamp_float(raw.get("outer_enrichment_wt"), 1.0, 5.0, 4.4),
         "outer_ring_mode": outer_mode,
         "n_gd_pins": _clamp_int(raw.get("n_gd_pins"), 0, 18, 0),
         "gd_wt_pct": _clamp_float(raw.get("gd_wt_pct"), 0.0, 10.0, 5.0),
         "boron_ppm": _clamp_float(raw.get("boron_ppm"), 0.0, 2500.0, 600.0),
         "t_fuel_k": _clamp_float(raw.get("t_fuel_k"), 600.0, 1500.0, 900.0),
+        "t_mod_k": _clamp_float(raw.get("t_mod_k"), 540.0, 615.0, 586.0),
         "void_pct": _clamp_float(raw.get("void_pct"), 0.0, 60.0, 0.0),
         "axial_density_profile": bool(raw.get("axial_density_profile", False)),
         "quality": quality,
@@ -439,8 +444,8 @@ def _normalize_depletion_params(raw: dict[str, Any]) -> dict[str, Any]:
         quality = "fast"
 
     return {
-        "inner_enrichment_wt": _clamp_float(raw.get("inner_enrichment_wt"), 1.5, 5.0, 4.4),
-        "outer_enrichment_wt": _clamp_float(raw.get("outer_enrichment_wt"), 1.5, 5.0, 4.0),
+        "inner_enrichment_wt": _clamp_float(raw.get("inner_enrichment_wt"), 1.0, 5.0, 4.4),
+        "outer_enrichment_wt": _clamp_float(raw.get("outer_enrichment_wt"), 1.0, 5.0, 4.0),
         "outer_ring_mode": outer_mode,
         "n_gd_pins": _clamp_int(raw.get("n_gd_pins"), 0, 18, 12),
         "gd_wt_pct": _clamp_float(raw.get("gd_wt_pct"), 0.0, 10.0, 5.0),
@@ -491,21 +496,47 @@ def _normalize_fullcore_params(raw: dict[str, Any]) -> dict[str, Any]:
         default_ins = 0.0 if bank_mode == "ARO" else (50.0 if "HALF" in bank_mode else 100.0)
 
     quality = str(raw.get("quality", "fast")).lower()
-    if quality not in ("fast", "high"):
+    if quality not in ("fast", "high", "ultra"):
         quality = "fast"
 
     ref_rho = _parse_optional_float(raw.get("ref_rho_pcm", None))
+
+    boron_mode = str(raw.get("boron_mode", "fixed")).strip().lower()
+    if boron_mode not in ("fixed", "critical_letdown"):
+        boron_mode = "fixed"
+
+    valid_ages = set(getattr(vver_common, "VALID_FUEL_AGES", ("fresh", "cycle1_15", "cycle2_30", "cycle3_45")))
+    def _clean_age(val: Any) -> str:
+        s = str(val or "fresh").strip().lower()
+        return s if s in valid_ages else "fresh"
+
+    core_symmetry = str(raw.get("core_symmetry", "full_360")).strip().lower()
+    if core_symmetry not in ("full_360", "sector_60"):
+        core_symmetry = "full_360"
 
     return {
         "enr_zone1_wt": _clamp_float(raw.get("enr_zone1_wt"), 1.0, 5.0, 1.6),
         "enr_zone2_wt": _clamp_float(raw.get("enr_zone2_wt"), 1.0, 5.0, 2.4),
         "enr_zone3_wt": _clamp_float(raw.get("enr_zone3_wt"), 1.0, 5.0, 3.6),
+        "fuel_age_zone1": _clean_age(raw.get("fuel_age_zone1", "fresh")),
+        "fuel_age_zone2": _clean_age(raw.get("fuel_age_zone2", "fresh")),
+        "fuel_age_zone3": _clean_age(raw.get("fuel_age_zone3", "fresh")),
         "n_gd_outer": _clamp_int(raw.get("n_gd_outer"), 0, 18, 6),
         "gd_wt_pct": _clamp_float(raw.get("gd_wt_pct"), 0.0, 10.0, 5.0),
+        "gd_radial_rings": bool(raw.get("gd_radial_rings", True)),
+        "axial_fuel_shaping": bool(raw.get("axial_fuel_shaping", False)),
+        "axial_cutback_half_cm": _clamp_float(raw.get("axial_cutback_half_cm"), 80.0, 150.0, 110.0),
+        "axial_top_enr_boost_wt": _clamp_float(raw.get("axial_top_enr_boost_wt"), 0.0, 0.15, 0.03),
+        "core_symmetry": core_symmetry,
         "boron_ppm": _clamp_float(raw.get("boron_ppm"), 0.0, 2500.0, 600.0),
+        "boron_mode": boron_mode,
         "t_fuel_k": _clamp_float(raw.get("t_fuel_k"), 600.0, 1500.0, 900.0),
+        "t_mod_k": _clamp_float(raw.get("t_mod_k"), 540.0, 615.0, 586.0),
         "void_pct": _clamp_float(raw.get("void_pct"), 0.0, 60.0, 0.0),
         "axial_density_profile": bool(raw.get("axial_density_profile", True)),
+        "dynamic_fuel_temp": bool(raw.get("dynamic_fuel_temp", False)),
+        "dynamic_mod_density": bool(raw.get("dynamic_mod_density", False)),
+        "auto_bank10_ao": bool(raw.get("auto_bank10_ao", False)),
         "selected_clusters": selected_clusters,
         "bank_mode": bank_mode,
         "bank_insertion_pct": _clamp_float(raw.get("bank_insertion_pct"), 0.0, 100.0, default_ins),
@@ -520,6 +551,10 @@ def _normalize_fullcore_depletion_params(raw: dict[str, Any]) -> dict[str, Any]:
     base["cycle_days"] = _clamp_float(raw.get("cycle_days"), 30.0, 900.0, 360.0)
     base["n_steps"] = _clamp_int(raw.get("n_steps"), 3, 10, 6)
     base["core_power_mw"] = _clamp_float(raw.get("core_power_mw"), 500.0, 4500.0, 3200.0)
+    integrator = str(raw.get("integrator", "predictor")).strip().lower()
+    if integrator not in ("predictor", "cecm"):
+        integrator = "predictor"
+    base["integrator"] = integrator
     return base
 
 
@@ -565,14 +600,27 @@ def _auto_label(kind: str, params: dict[str, Any], user_label: str | None) -> st
         z1 = float(params.get("enr_zone1_wt", 1.6))
         z2 = float(params.get("enr_zone2_wt", 2.4))
         z3 = float(params.get("enr_zone3_wt", 3.6))
+        sym_tag = " · 60°" if params.get("core_symmetry") == "sector_60" else ""
+        eq_tag = " · EqCore" if any(params.get(f"fuel_age_zone{i}", "fresh") != "fresh" for i in (1, 2, 3)) else ""
+        ax_tag = " · AxShape" if params.get("axial_fuel_shaping") else ""
         if rod_tag == "ARO":
-            return f"163-Core ARO · {z1:.1f}/{z2:.1f}/{z3:.1f}%"
-        return f"163-Core · {rod_tag} · {z1:.1f}/{z2:.1f}/{z3:.1f}%"
+            return f"163-Core ARO · {z1:.1f}/{z2:.1f}/{z3:.1f}%{sym_tag}{eq_tag}{ax_tag}"
+        return f"163-Core · {rod_tag} · {z1:.1f}/{z2:.1f}/{z3:.1f}%{sym_tag}{eq_tag}{ax_tag}"
     if kind == "fullcore_depletion":
         days = float(params.get("cycle_days", 360.0))
         n_steps = int(params.get("n_steps", 6))
         rod_tag = _format_core_cluster_tag(params)
-        return f"163-Core Depl · {days:.0f}d ({n_steps} steps) · {rod_tag}"
+        sym_tag = " · 60°" if params.get("core_symmetry") == "sector_60" else ""
+        int_tag = " · CE/CM" if params.get("integrator") == "cecm" else ""
+        b_tag = " · Auto-B" if params.get("boron_mode") == "critical_letdown" else ""
+        eq_tag = " · EqCore" if any(params.get(f"fuel_age_zone{i}", "fresh") != "fresh" for i in (1, 2, 3)) else ""
+        ax_tag = " · AxShape" if params.get("axial_fuel_shaping") else ""
+        dyn_tf = bool(params.get("dynamic_fuel_temp", False))
+        dyn_tm = bool(params.get("dynamic_mod_density", False))
+        auto_b10 = bool(params.get("auto_bank10_ao", False))
+        th_tag = " · DynTH" if (dyn_tf and dyn_tm) else (" · DynTf" if dyn_tf else (" · DynTm" if dyn_tm else ""))
+        b10_tag = " · AutoB10" if auto_b10 else ""
+        return f"163-Core Depl · {days:.0f}d ({n_steps} steps){sym_tag}{int_tag}{b_tag}{eq_tag}{ax_tag}{th_tag}{b10_tag} · {rod_tag}"
     return kind
 
 
@@ -698,18 +746,23 @@ def _exec_isolated_job(kind: str, work_dir_str: str) -> int:
     work_dir = Path(work_dir_str).resolve()
     params_path = work_dir / "_params.json"
     progress_path = work_dir / "_progress.json"
+    log_path = work_dir / "_log.txt"
     raw_out_path = work_dir / "_raw_result.json"
     err_path = work_dir / "_error.json"
     started_at = time.time()
+    last_logged_stage = {"val": ""}
+    batch_line_re = re.compile(r"batch\s+(\d+)/(\d+)", re.IGNORECASE)
 
     with params_path.open("r", encoding="utf-8") as fh:
         params = json.load(fh)
 
     def progress_cb(pct: float, stage: str = "") -> None:
+        elapsed = round(time.time() - started_at, 1)
+        stage_s = str(stage or "").strip()
         payload = {
             "progress_pct": max(0.0, min(100.0, round(float(pct), 1))),
-            "stage": str(stage),
-            "elapsed_s": round(time.time() - started_at, 1),
+            "stage": stage_s,
+            "elapsed_s": elapsed,
         }
         tmp = progress_path.with_suffix(".tmp")
         try:
@@ -718,6 +771,24 @@ def _exec_isolated_job(kind: str, work_dir_str: str) -> int:
             os.replace(tmp, progress_path)
         except Exception:
             pass
+
+        if stage_s and stage_s != last_logged_stage["val"]:
+            should_log = True
+            bm = batch_line_re.search(stage_s)
+            if bm:
+                b_cur, b_tot = int(bm.group(1)), int(bm.group(2))
+                if b_cur not in (1, b_tot) and (b_cur % 20 != 0):
+                    should_log = False
+            if should_log:
+                last_logged_stage["val"] = stage_s
+                mins = int(elapsed // 60)
+                secs = elapsed - mins * 60
+                line = f"[{mins:02d}:{secs:04.1f}] {stage_s}\n"
+                try:
+                    with log_path.open("a", encoding="utf-8") as lfh:
+                        lfh.write(line)
+                except Exception:
+                    pass
 
     try:
         progress_cb(3.0, f"Loading {kind} engine...")
@@ -763,8 +834,19 @@ def _run_job_worker(job_id: str, kind: str, params: dict[str, Any], label: str) 
 
     params_path = work_dir / "_params.json"
     progress_path = work_dir / "_progress.json"
+    log_path = work_dir / "_log.txt"
     raw_out_path = work_dir / "_raw_result.json"
     err_path = work_dir / "_error.json"
+
+    def _read_log_lines() -> list[str]:
+        if not log_path.exists():
+            return []
+        try:
+            with log_path.open("r", encoding="utf-8") as lfh:
+                lines = [ln.rstrip("\r\n") for ln in lfh if ln.strip()]
+            return lines[-500:]
+        except Exception:
+            return []
 
     with params_path.open("w", encoding="utf-8") as fh:
         json.dump(_sanitize_json(params), fh)
@@ -794,6 +876,7 @@ def _run_job_worker(job_id: str, kind: str, params: dict[str, Any], label: str) 
                 try:
                     with progress_path.open("r", encoding="utf-8") as pfh:
                         pdata = json.load(pfh)
+                    log_lines = _read_log_lines()
                     with STATE_LOCK:
                         job = JOBS.get(job_id)
                         if job is not None and job["status"] == "running":
@@ -801,6 +884,7 @@ def _run_job_worker(job_id: str, kind: str, params: dict[str, Any], label: str) 
                             if pdata.get("stage"):
                                 job["stage"] = pdata["stage"]
                             job["elapsed_s"] = round(time.time() - started_at, 1)
+                            job["logs"] = log_lines
                 except Exception:
                     pass
             time.sleep(0.25)
@@ -836,6 +920,7 @@ def _run_job_worker(job_id: str, kind: str, params: dict[str, Any], label: str) 
         if isinstance(result, dict) and "elapsed_s" not in result:
             result["elapsed_s"] = elapsed_s
 
+        final_logs = _read_log_lines()
         timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         saved_envelope = {
             "job_id": job_id,
@@ -845,6 +930,7 @@ def _run_job_worker(job_id: str, kind: str, params: dict[str, Any], label: str) 
             "elapsed_s": elapsed_s,
             "params": params,
             "result": result,
+            "logs": final_logs,
         }
         result_path = work_dir / "result.json"
         with result_path.open("w", encoding="utf-8") as fh:
@@ -867,6 +953,7 @@ def _run_job_worker(job_id: str, kind: str, params: dict[str, Any], label: str) 
             job["stage"] = "Completed"
             job["elapsed_s"] = elapsed_s
             job["result"] = result
+            job["logs"] = final_logs
             job["error"] = None
             HISTORY.insert(0, hist_entry)
             del HISTORY[MAX_HISTORY_ITEMS:]
@@ -1057,6 +1144,7 @@ class WorkbenchRequestHandler(BaseHTTPRequestHandler):
                         "stage": job["stage"],
                         "elapsed_s": elapsed,
                         "result": job["result"],
+                        "logs": job.get("logs", []),
                         "error": job["error"],
                     }
                     self._send_json(payload)
@@ -1074,6 +1162,7 @@ class WorkbenchRequestHandler(BaseHTTPRequestHandler):
                         "stage": "Completed",
                         "elapsed_s": saved.get("elapsed_s", 0.0),
                         "result": saved.get("result"),
+                        "logs": saved.get("logs", []),
                         "error": None,
                     }
                 )
@@ -1154,6 +1243,7 @@ class WorkbenchRequestHandler(BaseHTTPRequestHandler):
                 "elapsed_s": 0.0,
                 "params": params,
                 "result": None,
+                "logs": [],
                 "error": None,
             }
 

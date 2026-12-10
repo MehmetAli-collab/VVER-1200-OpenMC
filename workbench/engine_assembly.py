@@ -39,6 +39,7 @@ from vver_common import (
     R_GT_IN,
     R_GT_OUT,
     RHO_MOD_NOM,
+    T_MOD_NOM_K,
     TOTAL_HALF_H,
     ensure_cross_sections_env,
     evaluate_assembly_safety,
@@ -47,6 +48,7 @@ from vver_common import (
     make_structural_materials,
     make_uo2_fuel,
     map_hex_distribcell_xy,
+    water_density_162bar,
 )
 
 N_AXIAL = 16
@@ -93,6 +95,7 @@ def _parse_params(params: dict) -> dict:
     gd_wt_pct = max(0.0, min(15.0, float(p.get("gd_wt_pct", 5.0))))
     boron_ppm = max(0.0, min(5000.0, float(p.get("boron_ppm", 600.0))))
     t_fuel_k = max(300.0, min(2400.0, float(p.get("t_fuel_k", 900.0))))
+    t_mod_k = max(540.0, min(615.0, float(p.get("t_mod_k", T_MOD_NOM_K))))
     void_pct = max(0.0, min(95.0, float(p.get("void_pct", 0.0))))
     raw_ax = p.get("axial_density_profile", False)
     if isinstance(raw_ax, str):
@@ -117,6 +120,7 @@ def _parse_params(params: dict) -> dict:
         "gd_wt_pct": gd_wt_pct,
         "boron_ppm": boron_ppm,
         "t_fuel_k": t_fuel_k,
+        "t_mod_k": t_mod_k,
         "void_pct": void_pct,
         "axial_density_profile": axial_density_profile,
         "quality": quality,
@@ -186,10 +190,13 @@ def _build_assembly_model(cfg: dict):
         )
 
     void_factor = 1.0 - cfg["void_pct"] / 100.0
+    t_mod_nom = float(cfg["t_mod_k"])
     if cfg["axial_density_profile"]:
         n_slabs = N_AXIAL_DENSITY_ZONES
-        rho_zones = np.linspace(0.73, 0.65, n_slabs) * void_factor
-        temp_zones = np.linspace(570.0, 602.0, n_slabs)
+        t_lo = max(540.0, t_mod_nom - 16.0)
+        t_hi = min(618.0, t_mod_nom + 16.0)
+        temp_zones = np.linspace(t_lo, t_hi, n_slabs)
+        rho_zones = np.array([water_density_162bar(float(tk)) * void_factor for tk in temp_zones], dtype=float)
         water_zones = [
             make_borated_water(
                 f"Water_Zone_{k}",
@@ -201,12 +208,13 @@ def _build_assembly_model(cfg: dict):
         ]
     else:
         n_slabs = 1
+        rho_unif = water_density_162bar(t_mod_nom) * void_factor
         water_zones = [
             make_borated_water(
                 "Water_Uniform",
                 cfg["boron_ppm"],
-                RHO_MOD_NOM * void_factor,
-                600.0,
+                float(rho_unif),
+                t_mod_nom,
             )
         ]
 
