@@ -25,7 +25,7 @@ This document summarizes the independent code-to-code benchmark verification of 
 | Guide tube ID / OD | `11.0 / 12.9 mm` (`0.550 / 0.645 cm`) | `0.5450 / 0.6300 cm` | `0.05 / 0.15 mm` radius diff |
 | Fuel / Moderator state | `1027 K` / `575 K` (`0.7235 g/cm³`), `0 ppm` B | `1027 K` / `580 K` (`0.7248 g/cm³` @ `16.2 MPa`), `0 ppm` B | `0.18%` density match at `16.2 MPa` |
 
-### 1.2. Criticality ($k_{\text{eff}}$) Benchmark Results (6 Cases)
+### 1.2. Criticality ($`k_{\text{eff}}`$) Benchmark Results (6 Cases)
 
 | Case (`0 ppm` B, `0` Gd) | This Workbench (`ENDF/B-VIII.0`) | `Serpent` (`Δk`) | `MEPhI OpenMC` (`Δk`) | `UNK` (`Δk`) |
 | :--- | :---: | :---: | :---: | :---: |
@@ -36,7 +36,7 @@ This document summarizes the independent code-to-code benchmark verification of 
 | **`4.95%` ARO** | `1.40599 ± 0.00054` | `1.40622` (`-16 pcm` / `-0.02%`) | `1.40444` (`+110 pcm`) | `1.41594` (`-703 pcm` / `-0.70%`) |
 | **`4.95%` ARI (18 B₄C)** | `1.09939 ± 0.00059` | `1.10396` (`-414 pcm` / `-0.41%`) | `1.10314` (`-340 pcm`) | `1.10685` (`-674 pcm` / `-0.67%`) |
 
-**Error Summary ($k_{\text{eff}}$):**
+**Error Summary ($`k_{\text{eff}}`$):**
 
 | Reference Code | ARO Only (3 cases) MAE / RMS | ARI Only (3 cases) MAE / RMS | All 6 Cases MAE / RMS |
 | :--- | :---: | :---: | :---: |
@@ -44,7 +44,7 @@ This document summarizes the independent code-to-code benchmark verification of 
 | **vs. `MEPhI OpenMC`** | **`0.259%`** (`259 pcm`) / `0.312%` | `0.640%` (`640 pcm`) / `0.755%` | **`0.450%`** (`450 pcm`) / `0.578%` |
 | **vs. `UNK`** | `0.705%` (`705 pcm`) / `0.768%` | `0.908%` (`908 pcm`) / `1.010%` | **`0.806%`** (`806 pcm`) / `0.897%` |
 
-### 1.3. 18-Rod $\text{B}_4\text{C}$ Control Cluster Worth ($\Delta\rho_{\text{CR}}$)
+### 1.3. 18-Rod B₄C Control Cluster Worth ($`\Delta\rho_{\text{CR}}`$)
 
 $$\Delta\rho_{\text{CR}} = \left(\frac{1}{k_{\text{ARO}}} - \frac{1}{k_{\text{ARI}}}\right) \times 10^5\ \text{pcm}$$
 
@@ -59,16 +59,16 @@ $$\Delta\rho_{\text{CR}} = \left(\frac{1}{k_{\text{ARO}}} - \frac{1}{k_{\text{AR
 
 **Notes on Residual Differences:**
 - Commercial-enrichment unrodded (`ARO`) states (`4.00%`, `4.95%`) agree with `Serpent` within `+94 pcm` and `-16 pcm`, confirming exact fuel/cladding geometry and moderator density modeling.
-- The `+460 pcm` shift at `1.30% ARO` is primarily attributable to `ENDF/B-VIII.0` vs. `ENDF/B-VII.1` $^{238}\text{U}$ capture cross-section updates (more pronounced at low enrichment).
-- The `1.9%–5.0%` stronger $\text{B}_4\text{C}$ worth vs. `Serpent` (and `0.6%–2.4%` vs. `UNK`) reflects minor absorber pellet density/radius differences not tabulated in Tanash et al. Table 1.
+- The `+460 pcm` shift at `1.30% ARO` is primarily attributable to `ENDF/B-VIII.0` vs. `ENDF/B-VII.1` ²³⁸U capture cross-section updates (more pronounced at low enrichment).
+- The `1.9%–5.0%` stronger B₄C worth vs. `Serpent` (and `0.6%–2.4%` vs. `UNK`) reflects minor absorber pellet density/radius differences not tabulated in Tanash et al. Table 1.
 
 ---
 
 ## 2. 3D 163-Assembly Full-Core Depletion Consistency Check
 
-Because no open-access international benchmark specifies our exact 3-zone 163-assembly loading map, the full-core engine (`Tab 2`) is verified for internal physical consistency and adherence to VVER-1200 operating safety envelopes (`60° 1/6 Sector`, `CE/CM` 2nd-order integrator, `High` quality [`8,000 n × 150 batches`], `3200 MWth`, `315 EFPD`, `6` steps, `1.7 / 2.3 / 3.6 wt%` fresh fuel, `12` outer `5.0 wt%` $\text{Gd}_2\text{O}_3$ pins with 5-ring onion-skin depletion, axial Gd cutback `110 cm` + `+0.07 wt%` top enrichment boost, coupled 4-slab in-step $T_{\text{fuel}}(z)$ & $T_{\text{mod}}(z)/\rho(z)$ at `16.2 MPa`, `Auto k=1` boron letdown, and `Auto Bank 10` AO trim):
+Because no open-access international benchmark specifies our exact 3-zone 163-assembly loading map, the full-core engine (`Tab 2`) is verified for internal physical consistency and adherence to VVER-1200 operating safety envelopes (`60° 1/6 Sector`, `CE/CM` 2nd-order integrator, `High` quality [`8,000 n × 150 batches`], `3200 MWth`, `315 EFPD`, `6` steps, `1.7 / 2.3 / 3.6 wt%` fresh fuel, `12` outer `5.0 wt%` Gd₂O₃ pins with 5-ring onion-skin depletion, axial Gd cutback `110 cm` + `+0.07 wt%` top enrichment boost, coupled 4-slab in-step $`T_{\text{fuel}}(z)`$ & $`T_{\text{mod}}(z)/\rho(z)`$ at `16.2 MPa`, `Auto k=1` boron letdown, and `Auto Bank 10` AO trim):
 
-| Day (EFPD) | $k_{\text{eff}}$ | Critical Boron (ppm) | Bank 10 (%) | Axial Offset (%) | $K_q$ (`≤ 1.35`) | 3D Peaking (`≤ 1.95`) | Leakage (%) | Safety Checks |
+| Day (EFPD) | $`k_{\text{eff}}`$ | Critical Boron (ppm) | Bank 10 (%) | Axial Offset (%) | $`K_q`$ (`≤ 1.35`) | 3D Peaking (`≤ 1.95`) | Leakage (%) | Safety Checks |
 | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | `0.0` | `1.00106` | `1475.0` | `14.7%` | `+0.98%` | `1.244` | `1.602` | `3.71%` | **ALL OK** |
 | `3.0` *(Xe eq.)* | `0.99906` | `1171.4` | `16.1%` | `+8.35%` | `1.248` | `1.696` | `3.48%` | **ALL OK** |
@@ -80,5 +80,5 @@ Because no open-access international benchmark specifies our exact 3-zone 163-as
 
 ### Scope & Modeling Limitations
 - **Thermal-hydraulics:** 1D 4-slab core-averaged energy balance at `16.2 MPa` (IAPWS-95) with power-scaled linear coolant $\Delta T$ and linear fuel Doppler temperature scaling; no assembly-wise 3D subchannel cross-flow or subcooled boiling model.
-- **Absorbers & pin peaking:** Control clusters use uniform $\text{B}_4\text{C}$ rods; full-core depletion tracks assembly-slice 3D peaking ($F_{q,\text{assy}}$) rather than all `50,856` individual fuel pins simultaneously.
+- **Absorbers & pin peaking:** Control clusters use uniform B₄C rods; full-core depletion tracks assembly-slice 3D peaking ($`F_{q,\text{assy}}`$) rather than all `50,856` individual fuel pins simultaneously.
 - **Full-core symmetry:** Symmetric depletion cycles use the `60° 1/6 Sector` (`QPTR = 1.0000`, `6×` per-assembly neutron statistics); `360°` full-core mode is intended for single-step asymmetric / `N-1 Stuck Rod` snapshot analysis.
